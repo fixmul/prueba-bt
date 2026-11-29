@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Prueba de conexión</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 17px/1.45 -apple-system, system-ui, sans-serif; margin: 0 auto; max-width: 480px; padding: 20px; }
+    h1 { font-size: 24px; margin: 0 0 4px; }
+    button { font: inherit; width: 100%; min-height: 56px; margin-top: 12px; border-radius: 12px; border: 1px solid #8886; }
+    button:disabled { opacity: .45; }
+    #stop { background: #b91c1c; color: #fff; font-weight: 700; border: 0; }
+    #status { font-weight: 600; min-height: 3em; }
+    pre { font-size: 13px; white-space: pre-wrap; border: 1px solid #8886; border-radius: 8px; padding: 10px; max-height: 220px; overflow: auto; }
+  </style>
+</head>
+<body>
+  <h1>Prueba de conexión</h1>
+  <p>Haz esta prueba con el aparato fuera del cuerpo.</p>
+  <p id="status">Sin conectar.</p>
+  <button id="connect">Conectar</button>
+  <button id="left" disabled>Izquierda 2 s</button>
+  <button id="right" disabled>Derecha 2 s</button>
+  <button id="stop" disabled>PARAR</button>
+  <p>Registro</p>
+  <pre id="log"></pre>
+
+  <script type="module">
+    import { createController } from './mirage.js';
+
+    const $ = id => document.getElementById(id);
+    const uuid = short => `0000${short}-0000-1000-8000-00805f9b34fb`;
+    const hex = bytes => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    let controller = null;
+
+    function log(message) {
+      $('log').textContent += `${new Date().toLocaleTimeString('es-ES')}  ${message}\n`;
+      $('log').scrollTop = $('log').scrollHeight;
+    }
+    function say(message) { $('status').textContent = message; log(message); }
+    function enable(connected) {
+      for (const id of ['left', 'right', 'stop']) $(id).disabled = !connected;
+    }
+
+    async function connect() {
+      if (!navigator.bluetooth) {
+        say('Este navegador no permite Bluetooth. En el iPhone, abre esta página con Bluefy.');
+        return;
+      }
+      say('Elige el aparato en la lista…');
+      const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [uuid('ffa0')] });
+      device.addEventListener('gattserverdisconnected', () => {
+        controller = null;
+        enable(false);
+        say('Se perdió la conexión. Si sigue en marcha, apágalo con su botón.');
+      });
+      const server = await device.gatt.connect();
+      const service = await server.getPrimaryService(uuid('ffa0'));
+      const control = await service.getCharacteristic(uuid('ffa1'));
+
+      try {
+        const status = await service.getCharacteristic(uuid('ffa2'));
+        status.addEventListener('characteristicvaluechanged', event => {
+          const view = event.target.value;
+          log(`recibido ${hex(new Uint8Array(view.buffer, view.byteOffset, view.byteLength))}`);
+        });
+        await status.startNotifications();
+      } catch (error) {
+        log(`Sin respuestas del aparato: ${error.message}`);
+      }
+
+      controller = createController(async bytes => {
+        log(`enviado ${hex(bytes)}`);
+        if (control.properties?.writeWithoutResponse && control.writeValueWithoutResponse) {
+          await control.writeValueWithoutResponse(bytes);
+        } else {
+          await control.writeValue(bytes);
+        }
+      });
+      enable(true);
+      say(`Conectado a ${device.name || 'el aparato'}.`);
+    }
+
+    function run(action) {
+      return async () => {
+        try {
+          await action();
+        } catch (error) {
+          say(`Error: ${error.message}. Si sigue en marcha, apágalo con su botón.`);
+        }
+      };
+    }
+
+    $('connect').addEventListener('click', run(connect));
+    $('left').addEventListener('click', run(async () => { say('Izquierda…'); await controller.move('left', 2000); say('Parado.'); }));
+    $('right').addEventListener('click', run(async () => { say('Derecha…'); await controller.move('right', 2000); say('Parado.'); }));
+    $('stop').addEventListener('click', run(async () => { await controller.stop(); say('Parado.'); }));
+    // Si se cambia de app o se bloquea la pantalla, se intenta parar.
+    document.addEventListener('visibilitychange', run(async () => { if (document.hidden && controller) await controller.stop(); }));
+  </script>
+</body>
+</html>
