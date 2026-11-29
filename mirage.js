@@ -1,13 +1,71 @@
-// Órdenes y control del aparato, sin interfaz. Son las mismas que usa la app de Windows.
+// Órdenes, ritmos y control del aparato, sin interfaz. Igual que la app de Windows.
 
 export const packets = {
   speed: (speed, vibration = 0) => Uint8Array.of(0xa0, 0x03, speed, 0x00, 0x00, vibration, 0xaa),
+  mode: mode => Uint8Array.of(0xa0, 0x08, 0x01, 0x00, mode, 0xff),
   right: () => Uint8Array.of(0xa0, 0x08, 0x02, 0x00, 0x01, 0xff),
   modeStop: () => Uint8Array.of(0xa0, 0x08, 0x00, 0x00, 0x00, 0xff),
   suction: level => Uint8Array.of(0xa0, 0x0d, 0x00, 0x00, level, 0xff),
 };
 
-const TEST_SPEED = 100;
+const LEFT_SPEED = 120; // en este aparato la velocidad gira a la izquierda
+
+// Ningún preparado pasa de velocidad 140.
+export const presets = {
+  demoledor: 'izq x 4 v90 s3, 100x3 v110 s3, der x 3 v120 s4, 120x3 v130 s4, der x 2 v140 s4, 140x4 v170 s5, '
+    + 'pausa 0.5 v60 s3, der x 1.5 v150 s4, izq x 1.5 v150 s4, der x 1.5 v160 s4, 140x5 v180 s5, pausa 1 v0 s2',
+  olas: '50x3, 80x3, 110x3, 140x4, 110x2, 80x2, pausa 1',
+  golpes: '140x1, pausa 0.3, 140x1, pausa 0.3, 140x1, pausa 1, 80x3',
+  sentidos: 'izq x 3, der x 3, pausa 1, der x 1, izq x 1',
+};
+
+const STEP = /^(?:(pausa)\s*|m\s*(\d+)\s*x\s*|(\d+)\s*x\s*|(izq(?:uierda)?)\s*x\s*|(der(?:echa)?)\s*x\s*)(\d+(?:\.\d+)?)(?:\s*v\s*(\d+))?(?:\s*s\s*(\d+))?$/i;
+
+function parseStep(part) {
+  const match = STEP.exec(part);
+  if (!match) return null;
+  const [, pause, mode, speed, left, right, time, vib, suc] = match;
+
+  const seconds = Number(time);
+  if (seconds < 0.1 || seconds > 60) return null;
+  const vibration = vib === undefined ? null : Number(vib);
+  const suction = suc === undefined ? null : Number(suc);
+  if (vibration > 255 || suction > 7) return null;
+
+  const step = (kind, value) => ({ kind, value, seconds, vibration, suction });
+  if (pause) return step('pause', 0);
+  if (left) return step('speed', LEFT_SPEED);
+  if (right) return step('right', 0);
+
+  const value = Number(mode ?? speed);
+  if (value < 1 || value > (mode ? 7 : 255)) return null;
+  return step(mode ? 'mode' : 'speed', value);
+}
+
+// Devuelve { steps } o { error }.
+export function parseRhythm(text) {
+  const steps = [];
+  for (const part of text.split(/[,;]/).map(p => p.trim()).filter(Boolean)) {
+    const step = parseStep(part);
+    if (!step) {
+      return { error: `No entiendo el paso «${part}». Ejemplos: 100x3, izq x 3, der x 3, m4x3, pausa 1; se puede añadir v0–v255 y s0–s7 (decimales con punto).` };
+    }
+    steps.push(step);
+  }
+  return steps.length ? { steps } : { error: 'Escribe al menos un paso, por ejemplo 100x3.' };
+}
+
+// Ocho pasos al azar: velocidades de 40 a 140 y alguna pausa suelta.
+export function surprise(random = Math.random) {
+  const below = n => Math.floor(random() * n);
+  const parts = [];
+  let previousWasPause = true; // así no empieza con pausa
+  for (let i = 0; i < 8; i++) {
+    previousWasPause = !previousWasPause && below(5) === 0;
+    parts.push(previousWasPause ? `pausa ${(3 + below(13)) / 10}` : `${(4 + below(11)) * 10}x${1 + below(5)}`);
+  }
+  return parts.join(', ');
+}
 
 export function createController(write) {
   let queue = Promise.resolve();
@@ -40,21 +98,57 @@ export function createController(write) {
       return stopAll();
     },
 
-    // direction: 'left' o 'right'. Siempre acaba parando.
-    async move(direction, milliseconds) {
+    setManual: (speed, vibration) => send(packets.speed(speed, vibration)),
+    setSuction: level => send(packets.suction(level)),
+    setMode: mode => send(mode ? packets.mode(mode) : packets.modeStop()),
+
+    // Repite las vueltas hasta que se llame a stop(). Al acabar o fallar, para todo.
+    async run(nextRound, { vibration = 0, onStep = () => {}, gap = 300, unit = 1000 } = {}) {
       cancel();
       const mine = generation;
-      await stopAll();
-      if (mine !== generation) return;
+      const cancelled = () => mine !== generation;
+      // Nada se envía después de PARAR: se comprueba justo antes de cada orden.
+      const order = bytes => (cancelled() ? Promise.resolve() : send(bytes));
+      const sleep = ms => new Promise(resolve => {
+        if (cancelled()) return resolve();
+        const timer = setTimeout(resolve, ms);
+        wake = () => { clearTimeout(timer); resolve(); };
+      });
+
+      let active = 'pause';
       try {
-        await send(direction === 'right' ? packets.right() : packets.speed(TEST_SPEED));
-        if (mine !== generation) return;
-        await new Promise(resolve => {
-          const timer = setTimeout(resolve, milliseconds);
-          wake = () => { clearTimeout(timer); resolve(); };
-        });
+        await order(packets.speed(0, vibration));
+        await order(packets.modeStop());
+        while (!cancelled()) {
+          const steps = nextRound();
+          if (!steps?.length) return;
+          for (const [index, step] of steps.entries()) {
+            if (cancelled()) return;
+            // Entre velocidades, o repitiendo sentido, no para; en cualquier otro cambio, sí.
+            const continues = active === step.kind && active !== 'mode';
+            if (active !== 'pause' && !continues) {
+              await order(active === 'speed' ? packets.speed(0, vibration) : packets.modeStop());
+              if (step.kind !== 'pause') await sleep(gap);
+            }
+            if (cancelled()) return;
+            onStep(index + 1, steps.length, step);
+
+            // Antes de la orden de giro: enviar la vibración después podría pararlo.
+            if (step.suction !== null) await order(packets.suction(step.suction));
+            if (step.vibration !== null) {
+              vibration = step.vibration;
+              if (step.kind !== 'speed') await order(packets.speed(0, vibration));
+            }
+            if (step.kind === 'speed') await order(packets.speed(step.value, vibration));
+            if (step.kind === 'mode') await order(packets.mode(step.value));
+            if (step.kind === 'right') await order(packets.right());
+            active = step.kind;
+            await sleep(step.seconds * unit);
+          }
+        }
       } finally {
-        await stopAll();
+        // Si se canceló, ya para quien canceló.
+        if (!cancelled()) await stopAll();
       }
     },
   };

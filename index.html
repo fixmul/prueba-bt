@@ -3,44 +3,106 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Prueba de conexión</title>
+  <title>Control</title>
   <style>
     :root { color-scheme: light dark; }
-    body { font: 17px/1.45 -apple-system, system-ui, sans-serif; margin: 0 auto; max-width: 480px; padding: 20px; }
-    h1 { font-size: 24px; margin: 0 0 4px; }
-    button { font: inherit; width: 100%; min-height: 56px; margin-top: 12px; border-radius: 12px; border: 1px solid #8886; }
-    button:disabled { opacity: .45; }
-    #stop { background: #b91c1c; color: #fff; font-weight: 700; border: 0; }
+    body { font: 17px/1.45 -apple-system, system-ui, sans-serif; margin: 0 auto; max-width: 480px; padding: 16px 16px 100px; }
+    h1 { font-size: 22px; margin: 0; }
+    h2 { font-size: 17px; margin: 22px 0 6px; }
+    button, select, textarea { font: inherit; width: 100%; box-sizing: border-box; border-radius: 12px; border: 1px solid #8886; }
+    button, select { min-height: 52px; margin-top: 8px; }
+    textarea { margin-top: 8px; padding: 10px; font: 16px/1.4 ui-monospace, monospace; }
+    input[type=range] { width: 100%; height: 40px; }
+    label { display: flex; justify-content: space-between; margin-top: 8px; }
+    button:disabled, select:disabled, textarea:disabled, input:disabled { opacity: .45; }
     #status { font-weight: 600; min-height: 3em; }
+    #bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: Canvas; }
+    #stop { background: #b91c1c; color: #fff; font-weight: 700; border: 0; min-height: 60px; margin: 0 auto; display: block; max-width: 448px; }
     pre { font-size: 13px; white-space: pre-wrap; border: 1px solid #8886; border-radius: 8px; padding: 10px; max-height: 220px; overflow: auto; }
+    small { opacity: .75; }
   </style>
 </head>
 <body>
-  <h1>Prueba de conexión</h1>
-  <p>Haz esta prueba con el aparato fuera del cuerpo.</p>
+  <h1>Control</h1>
   <p id="status">Sin conectar.</p>
   <button id="connect">Conectar</button>
-  <button id="left" disabled>Izquierda 2 s</button>
-  <button id="right" disabled>Derecha 2 s</button>
-  <button id="stop" disabled>PARAR</button>
-  <p>Registro</p>
-  <pre id="log"></pre>
+
+  <h2>Ritmo</h2>
+  <select id="preset" aria-label="Ritmo preparado">
+    <option value="demoledor">Demoledor</option>
+    <option value="olas">Olas</option>
+    <option value="golpes">Golpes</option>
+    <option value="sentidos">Sentidos</option>
+    <option value="sorpresa">Sorpresa</option>
+  </select>
+  <textarea id="rhythm" rows="6" aria-label="Pasos del ritmo" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+  <small>100x3 · izq x 3 · der x 3 · m4x3 · pausa 1. Opcional: v0–255 vibración, s0–7 succión.</small>
+  <button id="start" disabled>Iniciar ritmo (se repite)</button>
+
+  <h2>A mano</h2>
+  <label for="speed">Giro <span id="speedValue">0</span></label>
+  <input id="speed" type="range" min="0" max="255" value="0" disabled>
+  <label for="vibration">Vibración <span id="vibrationValue">0</span></label>
+  <input id="vibration" type="range" min="0" max="255" value="0" disabled>
+  <label for="suction">Succión <span id="suctionValue">0</span></label>
+  <input id="suction" type="range" min="0" max="7" value="0" disabled>
+  <label for="mode">Modo <span id="modeValue">0</span></label>
+  <input id="mode" type="range" min="0" max="7" value="0" disabled>
+
+  <details>
+    <summary>Registro</summary>
+    <pre id="log"></pre>
+  </details>
+
+  <div id="bar"><button id="stop" disabled>PARAR TODO</button></div>
 
   <script type="module">
-    import { createController } from './mirage.js';
+    import { createController, parseRhythm, presets, surprise } from './mirage.js?v=2';
 
     const $ = id => document.getElementById(id);
     const uuid = short => `0000${short}-0000-1000-8000-00805f9b34fb`;
     const hex = bytes => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    const sliders = ['speed', 'vibration', 'suction', 'mode'];
     let controller = null;
+    let running = false;
+    let surpriseText = null;
+    let wakeLock = null;
 
     function log(message) {
-      $('log').textContent += `${new Date().toLocaleTimeString('es-ES')}  ${message}\n`;
+      const lines = $('log').textContent.split('\n').slice(-200);
+      $('log').textContent = [...lines, `${new Date().toLocaleTimeString('es-ES')}  ${message}`].join('\n');
       $('log').scrollTop = $('log').scrollHeight;
     }
     function say(message) { $('status').textContent = message; log(message); }
-    function enable(connected) {
-      for (const id of ['left', 'right', 'stop']) $(id).disabled = !connected;
+
+    function refresh() {
+      const connected = controller !== null;
+      $('connect').disabled = running;
+      $('start').disabled = !connected;
+      $('start').textContent = running ? 'Detener ritmo' : 'Iniciar ritmo (se repite)';
+      $('stop').disabled = !connected;
+      for (const id of sliders) $(id).disabled = !connected || running;
+      $('preset').disabled = running;
+      $('rhythm').disabled = running;
+    }
+
+    function resetSliders() {
+      for (const id of sliders) { $(id).value = 0; $(`${id}Value`).textContent = '0'; }
+    }
+
+    function fillPreset() {
+      surpriseText = $('preset').value === 'sorpresa' ? surprise() : null;
+      $('rhythm').value = surpriseText ?? presets[$('preset').value];
+    }
+
+    function run(action) {
+      return async () => {
+        try {
+          await action();
+        } catch (error) {
+          say(`Error: ${error.message}. Si sigue en marcha, apágalo con su botón.`);
+        }
+      };
     }
 
     async function connect() {
@@ -51,8 +113,11 @@
       say('Elige el aparato en la lista…');
       const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [uuid('ffa0')] });
       device.addEventListener('gattserverdisconnected', () => {
+        controller?.stop().catch(() => {});
         controller = null;
-        enable(false);
+        running = false;
+        resetSliders();
+        refresh();
         say('Se perdió la conexión. Si sigue en marcha, apágalo con su botón.');
       });
       const server = await device.gatt.connect();
@@ -78,26 +143,81 @@
           await control.writeValue(bytes);
         }
       });
-      enable(true);
+      refresh();
       say(`Conectado a ${device.name || 'el aparato'}.`);
     }
 
-    function run(action) {
-      return async () => {
-        try {
-          await action();
-        } catch (error) {
-          say(`Error: ${error.message}. Si sigue en marcha, apágalo con su botón.`);
-        }
-      };
+    async function stopEverything(message) {
+      const current = controller;
+      running = false;
+      wakeLock?.release().catch(() => {});
+      wakeLock = null;
+      if (!current) return;
+      const stopping = current.stop();
+      resetSliders();
+      refresh();
+      await stopping;
+      say(message);
     }
 
+    async function startRhythm() {
+      if (running) return stopEverything('Ritmo detenido.');
+      const parsed = parseRhythm($('rhythm').value);
+      if (parsed.error) return say(parsed.error);
+
+      let steps = parsed.steps;
+      let rounds = 0;
+      const nextRound = () => {
+        // Sorpresa sin retocar: pasos nuevos en cada vuelta.
+        if (rounds++ > 0 && surpriseText !== null && $('rhythm').value === surpriseText) {
+          surpriseText = surprise();
+          $('rhythm').value = surpriseText;
+          steps = parseRhythm(surpriseText).steps;
+        }
+        return steps;
+      };
+      const names = { pause: () => 'pausa', right: () => 'derecha', mode: v => `modo ${v}`, speed: v => `izquierda, velocidad ${v}` };
+
+      running = true;
+      refresh();
+      // Para que la pantalla no se apague, si el navegador lo permite.
+      try { wakeLock = await navigator.wakeLock?.request('screen') ?? null; } catch { wakeLock = null; }
+      if (!running) return;
+
+      const mine = controller;
+      try {
+        await mine.run(nextRound, {
+          vibration: Number($('vibration').value),
+          onStep: (number, total, step) => say(`Vuelta ${rounds} · paso ${number}/${total}: ${names[step.kind](step.value)}, ${step.seconds} s`),
+        });
+      } catch (error) {
+        running = false;
+        resetSliders();
+        refresh();
+        throw error;
+      }
+    }
+
+    function manual(id, action) {
+      $(id).addEventListener('input', () => { $(`${id}Value`).textContent = $(id).value; });
+      $(id).addEventListener('change', run(async () => { if (controller && !running) await action(); }));
+    }
+    const value = id => Number($(id).value);
+    manual('speed', () => controller.setManual(value('speed'), value('vibration')));
+    manual('vibration', () => controller.setManual(value('speed'), value('vibration')));
+    manual('suction', () => controller.setSuction(value('suction')));
+    manual('mode', () => controller.setMode(value('mode')));
+
     $('connect').addEventListener('click', run(connect));
-    $('left').addEventListener('click', run(async () => { say('Izquierda…'); await controller.move('left', 2000); say('Parado.'); }));
-    $('right').addEventListener('click', run(async () => { say('Derecha…'); await controller.move('right', 2000); say('Parado.'); }));
-    $('stop').addEventListener('click', run(async () => { await controller.stop(); say('Parado.'); }));
-    // Si se cambia de app o se bloquea la pantalla, se intenta parar.
-    document.addEventListener('visibilitychange', run(async () => { if (document.hidden && controller) await controller.stop(); }));
+    $('preset').addEventListener('change', fillPreset);
+    $('start').addEventListener('click', run(startRhythm));
+    $('stop').addEventListener('click', run(() => stopEverything('Todo parado.')));
+    // Si se cambia de app o se bloquea la pantalla, se para.
+    document.addEventListener('visibilitychange', run(async () => {
+      if (document.hidden && controller) await stopEverything('Parado al salir de la página.');
+    }));
+    fillPreset();
+    refresh();
   </script>
 </body>
 </html>
