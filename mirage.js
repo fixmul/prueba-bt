@@ -14,6 +14,24 @@ const LEFT_SPEED = 120; // en este aparato la velocidad gira a la izquierda
 export const presets = {
   demoledor: 'izq x 4 v90 s3, 100x3 v110 s3, der x 3 v120 s4, 120x3 v130 s4, der x 2 v140 s4, 140x4 v170 s5, '
     + 'pausa 0.5 v60 s3, der x 1.5 v150 s4, izq x 1.5 v150 s4, der x 1.5 v160 s4, 140x5 v180 s5, pausa 1 v0 s2',
+  // Succión siempre en 1 o 2; sentidos alternos cada vez más cortos.
+  extremo: '140x1.5 v150 s1, der x 1.5 v160 s2, 140x1 v160 s2, der x 1 v170 s1, 140x0.8 v170 s1, der x 0.8 v180 s2, '
+    + '140x0.6 v180 s2, der x 0.6 v180 s1, 140x0.6 v180 s1, der x 0.6 v180 s2, 140x2 v180 s2, der x 2 v180 s2',
+  // Variantes con las mismas reglas que Extremo.
+  relampago: '140x0.5 v180 s1, der x 0.5 v180 s1, 140x0.5 v180 s2, der x 0.5 v180 s2, '
+    + '140x0.7 v150 s1, der x 0.7 v150 s1, 140x0.5 v180 s2, der x 0.5 v180 s2',
+  marea: '90x2 v70 s1, der x 2 v100 s1, 110x2 v130 s1, der x 2 v160 s2, 140x2 v180 s2, der x 2 v150 s2, '
+    + '110x2 v120 s1, der x 2 v90 s1',
+  escalada: '80x2.5 v80 s1, der x 2.5 v100 s1, 100x2 v110 s1, der x 2 v130 s1, 120x1.5 v140 s2, der x 1.5 v150 s2, '
+    + '130x1 v160 s2, der x 1 v170 s2, 140x0.6 v180 s2, der x 0.6 v180 s2',
+  latido: '140x0.6 v180 s2, der x 0.6 v180 s2, 140x0.6 v180 s2, der x 0.6 v180 s2, '
+    + '100x2.5 v90 s1, der x 2.5 v90 s1, 120x2 v120 s1, der x 2 v120 s1',
+  izquierdas: '140x3 v170 s2, der x 0.6 v120 s1, 120x2.5 v150 s1, der x 0.6 v120 s1, '
+    + '140x2 v180 s2, der x 0.6 v140 s1, 100x3 v130 s1, der x 0.8 v140 s2',
+  derechas: '140x0.6 v120 s1, der x 3 v170 s2, 140x0.6 v120 s1, der x 2.5 v150 s1, '
+    + '140x0.6 v140 s1, der x 2 v180 s2, 140x0.8 v140 s2, der x 3 v130 s1',
+  montana: '60x2 v60 s1, der x 1 v90 s1, 140x1.5 v180 s2, der x 1 v180 s2, 70x2 v70 s1, der x 0.6 v100 s1, '
+    + '140x0.6 v180 s2, der x 2 v160 s2',
   olas: '50x3, 80x3, 110x3, 140x4, 110x2, 80x2, pausa 1',
   golpes: '140x1, pausa 0.3, 140x1, pausa 0.3, 140x1, pausa 1, 80x3',
   sentidos: 'izq x 3, der x 3, pausa 1, der x 1, izq x 1',

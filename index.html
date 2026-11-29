@@ -30,6 +30,14 @@
   <h2>Ritmo</h2>
   <select id="preset" aria-label="Ritmo preparado">
     <option value="demoledor">Demoledor</option>
+    <option value="extremo">Extremo</option>
+    <option value="relampago">Relámpago</option>
+    <option value="marea">Marea</option>
+    <option value="escalada">Escalada</option>
+    <option value="latido">Latido</option>
+    <option value="izquierdas">Más izquierda</option>
+    <option value="derechas">Más derecha</option>
+    <option value="montana">Montaña rusa</option>
     <option value="olas">Olas</option>
     <option value="golpes">Golpes</option>
     <option value="sentidos">Sentidos</option>
@@ -57,7 +65,7 @@
   <div id="bar"><button id="stop" disabled>PARAR TODO</button></div>
 
   <script type="module">
-    import { createController, parseRhythm, presets, surprise } from './mirage.js?v=2';
+    import { createController, parseRhythm, presets, surprise } from './mirage.js?v=4';
 
     const $ = id => document.getElementById(id);
     const uuid = short => `0000${short}-0000-1000-8000-00805f9b34fb`;
