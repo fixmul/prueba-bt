@@ -106,6 +106,11 @@ export function videoSource(text) {
         ?? /^([\w-]{11})$/.exec(url.pathname === '/watch' ? url.searchParams.get('v') ?? '' : '');
     return match ? { kind: 'youtube', url: `https://www.youtube-nocookie.com/embed/${match[1]}?playsinline=1` } : invalid;
   }
+  // Webs con reproductor para insertar: se usa ese en lugar de la página entera.
+  const key = url.searchParams.get('viewkey') ?? '';
+  if (/(^|\.)pornhub\.com$/.test(url.hostname) && url.pathname === '/view_video.php' && /^[a-z0-9]+$/i.test(key)) {
+    return { kind: 'embed', url: `https://www.pornhub.com/embed/${key}` };
+  }
   return { kind: /\.(mp4|m4v|mov|webm|m3u8)$/i.test(url.pathname) ? 'file' : 'web', url: url.href };
 }
 
