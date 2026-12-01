@@ -85,6 +85,28 @@ export function surprise(random = Math.random) {
   return parts.join(', ');
 }
 
+// Webs en las que se comprobó (2026-12-01) que el reproductor se saca del propio enlace.
+const PLAYERS = [
+  // /video/123/titulo  ->  /embed/123
+  { path: /^(?:\/[a-z]{2})?\/videos?\/(\d+)(?:\/|$)/, to: m => `/embed/${m[1]}`,
+    sites: ['3movs.com', 'alotporn.com', 'bigtitslust.com', 'dafreeporn.com', 'fapcat.com', 'freeporn8.com',
+      'justporn.com', 'lesbian8.com', 'maturetubehere.com', 'sexplex.com', 'sortporn.com', 'vikiporn.com',
+      'wankado.com', 'xgroovy.com', 'xhand.net', 'xozilla.xxx', 'xtits.xxx', 'yesvids.com'] },
+  { path: /^\/video-([a-z0-9]+)\//i, to: m => `/embed/${m[1]}/`, sites: ['eporner.com'] },
+  { path: /^\/[^/]+\/[^/]+\/(\d{6,})\/?$/, to: m => `/embed/${m[1]}/`, sites: ['pornone.com'] },
+  { path: /^\/video\/(\d+)\/([^/]+)\/?$/, to: m => `/embed/${m[1]}/${m[2]}`, sites: ['fauxporn.com', 'some.porn'] },
+];
+
+// Ruta del reproductor para insertar, o null si esa web no está en la lista.
+function playerPath(url) {
+  for (const { sites, path, to } of PLAYERS) {
+    if (!sites.some(site => url.hostname === site || url.hostname.endsWith(`.${site}`))) continue;
+    const match = path.exec(url.pathname);
+    if (match) return to(match);
+  }
+  return null;
+}
+
 // Qué hacer con un enlace de vídeo. Devuelve { kind, url } o { error }.
 export function videoSource(text) {
   const invalid = { error: 'Pega el enlace https de un vídeo concreto.' };
@@ -111,6 +133,8 @@ export function videoSource(text) {
   if (/(^|\.)pornhub\.com$/.test(url.hostname) && url.pathname === '/view_video.php' && /^[a-z0-9]+$/i.test(key)) {
     return { kind: 'embed', url: `https://www.pornhub.com/embed/${key}` };
   }
+  const player = playerPath(url);
+  if (player) return { kind: 'embed', url: url.origin + player };
   if (/\.(mp4|m4v|mov|webm|m3u8)$/i.test(url.pathname)) return { kind: 'file', url: url.href };
   return { kind: url.pathname.startsWith('/embed/') ? 'embed' : 'web', url: url.href };
 }
