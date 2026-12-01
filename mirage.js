@@ -37,6 +37,147 @@ export const presets = {
   sentidos: 'izq x 3, der x 3, pausa 1, der x 1, izq x 1',
 };
 
+// Sesiones: cada fase se queda con una parte del tiempo y repite su ritmo hasta llenarla.
+// Empiezan y acaban suaves (vibración 60 como mucho) y siguen los topes de siempre.
+const WARM = '60x4 v50 s1, der x 4 v50 s1, 70x4 v60 s1, der x 4 v60 s1';
+const COOL = '70x3 v60 s1, der x 3 v50 s1, 60x3 v50 s1, der x 3 v40 s1';
+export const sessions = {
+  progresiva: {
+    name: 'Progresiva',
+    phases: [
+      { name: 'Calentamiento', share: 0.2, rhythm: WARM },
+      { name: 'Subida', share: 0.3, rhythm: presets.escalada },
+      { name: 'Intenso', share: 0.3, rhythm: presets.extremo },
+      { name: 'Clímax', share: 0.15, rhythm: presets.relampago },
+      { name: 'Descenso', share: 0.05, rhythm: COOL },
+    ],
+  },
+  olas: {
+    name: 'Olas',
+    phases: [
+      { name: 'Calentamiento', share: 0.1, rhythm: WARM },
+      { name: 'Primera ola', share: 0.2, rhythm: presets.marea },
+      { name: 'Segunda ola', share: 0.2, rhythm: presets.escalada },
+      { name: 'Tercera ola', share: 0.2, rhythm: presets.montana },
+      { name: 'Remate', share: 0.25, rhythm: presets.latido },
+      { name: 'Descenso', share: 0.05, rhythm: COOL },
+    ],
+  },
+  intensa: {
+    name: 'Intensa',
+    phases: [
+      { name: 'Arranque', share: 0.1, rhythm: WARM },
+      { name: 'Extremo', share: 0.3, rhythm: presets.extremo },
+      { name: 'Más izquierda', share: 0.15, rhythm: presets.izquierdas },
+      { name: 'Más derecha', share: 0.15, rhythm: presets.derechas },
+      { name: 'Relámpago', share: 0.2, rhythm: presets.relampago },
+      { name: 'Descenso', share: 0.1, rhythm: COOL },
+    ],
+  },
+};
+
+// Pasos de una sesión de 5 o 10 minutos, con el comienzo y el final de cada fase en segundos.
+// Cuenta la parada de 0,3 s que hay entre pasos, para que la sesión dure lo pedido.
+export function buildSession(key, minutes) {
+  const session = sessions[key];
+  if (!session) throw new Error(`No existe la sesión ${key}.`);
+  if (![5, 10].includes(minutes)) throw new Error('Las sesiones duran 5 o 10 minutos.');
+  const GAP = 0.3;
+  const budget = minutes * 60;
+  const steps = [];
+  const phases = [];
+  let time = 0;
+  let share = 0;
+  for (const phase of session.phases) {
+    share += phase.share;
+    const target = share * budget;
+    const base = parseRhythm(phase.rhythm).steps;
+    const start = time;
+    for (let i = 0; ; i++) {
+      const step = base[i % base.length];
+      const remaining = target - time;
+      if (remaining < 0.5 + GAP) break;
+      const seconds = Math.min(step.seconds, Math.floor((remaining - GAP) * 10) / 10);
+      steps.push({ ...step, seconds });
+      time += seconds + GAP;
+    }
+    phases.push({ name: phase.name, start, end: time });
+  }
+  return { steps, phases, total: time };
+}
+
+// Sesión a medida: eliges la forma, la duración y el rango (mínimo y máximo) de giro, vibración y
+// succión; el nivel de la forma (0 a 1) decide dónde estamos entre el mínimo y el máximo.
+export const shapes = {
+  gradual: 'Subida gradual',
+  olas: 'Olas',
+  triangulo: 'Sube y baja',
+  constante: 'Constante',
+  aleatoria: 'Aleatoria',
+};
+const CURVES = {
+  // Sube del 10 % al máximo durante el 85 % del tiempo y baja casi hasta el mínimo al final.
+  gradual: t => (t < 0.85 ? 0.1 + 0.9 * (t / 0.85) : 1 - 0.95 * ((t - 0.85) / 0.15)),
+  olas: t => 0.5 - 0.5 * Math.cos(2 * Math.PI * 3 * t), // tres olas, empieza y acaba abajo
+  triangulo: t => (t < 0.5 ? 2 * t : 2 * (1 - t)),
+  constante: () => 1,
+};
+// Segundos por cada sentido, del nivel más bajo al más alto.
+const CHANGE_PERIODS = {
+  none: null,
+  lentos: [4, 2],
+  normales: [3, 1.2],
+  rapidos: [2, 0.8],
+  muyrapidos: [1, 0.5],
+};
+
+export function customSession(options, random = Math.random) {
+  const { shape, minutes, changes = 'normales' } = options;
+  if (!(shape in shapes)) throw new Error(`No existe la forma ${shape}.`);
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 60) throw new Error('La sesión dura de 1 a 60 minutos.');
+  if (!(changes in CHANGE_PERIODS)) throw new Error(`No entiendo los cambios de sentido «${changes}».`);
+  // Cada rango se recorta a lo que admite el aparato; el giro, al tope de 140 de este modelo.
+  const range = ([a, b], max) => {
+    const [low, high] = [a, b].map(v => Math.min(max, Math.max(0, Math.round(v))));
+    return [Math.min(low, high), Math.max(low, high)];
+  };
+  const speed = range(options.speed, 140);
+  const vibration = range(options.vibration, 255);
+  const suction = range(options.suction, 7);
+  const periods = CHANGE_PERIODS[changes];
+  const between = ([low, high], level) => low + (high - low) * level;
+
+  const GAP = 0.3;
+  const budget = minutes * 60;
+  const steps = [];
+  let time = 0;
+  let walk = 0.5;
+  let right = false;
+  let previous = null;
+  while (budget - time >= 0.5) {
+    walk = Math.min(1, Math.max(0, walk + (random() - 0.5) * 0.6));
+    const level = shape === 'aleatoria' ? walk : CURVES[shape](time / budget);
+    const wanted = periods ? between(periods, level) : 2;
+    const seconds = Math.min(Math.max(0.5, Math.round(wanted * 10) / 10), Math.floor((budget - time) * 10) / 10);
+
+    let kind = periods && right ? 'right' : 'speed';
+    const value = Math.round(between(speed, level));
+    if (speed[1] === 0 || (kind === 'speed' && value === 0)) kind = 'pause';
+    steps.push({
+      kind,
+      value: kind === 'speed' ? value : 0,
+      seconds,
+      vibration: Math.round(between(vibration, level)),
+      suction: Math.round(between(suction, level)),
+    });
+    // Entre dos giros distintos el aparato hace una parada de 0,3 s.
+    time += seconds + (previous && previous !== 'pause' && kind !== 'pause' && previous !== kind ? GAP : 0);
+    previous = kind;
+    if (periods) right = !right;
+  }
+  return { steps, phases: [{ name: shapes[shape], start: 0, end: time }], total: time };
+}
+
 const STEP = /^(?:(pausa)\s*|m\s*(\d+)\s*x\s*|(\d+)\s*x\s*|(izq(?:uierda)?)\s*x\s*|(der(?:echa)?)\s*x\s*)(\d+(?:\.\d+)?)(?:\s*v\s*(\d+))?(?:\s*s\s*(\d+))?$/i;
 
 function parseStep(part) {
@@ -154,6 +295,21 @@ export function frameDifference(a, b) {
 export function motionLevel(difference, sensitivity) {
   const fullScale = 40 * 0.75 ** (sensitivity - 1);
   return Math.min(1, Math.max(0, (difference - 0.5) / fullScale)); // por debajo de 0,5 es ruido del vídeo
+}
+
+// Seguir el sonido: volumen (0 a 1) de una muestra de audio en bytes, donde 128 es silencio.
+export function soundRms(bytes) {
+  if (!bytes.length) return 0;
+  let total = 0;
+  for (const byte of bytes) total += ((byte - 128) / 128) ** 2;
+  return Math.sqrt(total / bytes.length);
+}
+
+// Pasa el volumen a un nivel de 0 a 1 en decibelios, que es como se oye. Más sensibilidad (1 a 10)
+// = llega al máximo con un sonido más bajo. Un tramo de 30 dB va de silencio a máximo.
+export function soundLevel(rms, sensitivity) {
+  const ceiling = -4 - 3 * (sensitivity - 1);
+  return Math.min(1, Math.max(0, (20 * Math.log10(rms) - (ceiling - 30)) / 30));
 }
 
 // Sube rápido con el movimiento y baja despacio, para que no tiemble.

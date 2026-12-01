@@ -50,6 +50,74 @@
   <meter id="level" min="0" max="1" value="0"></meter>
   <button id="follow" disabled>Seguir el vídeo</button>
 
+  <h2>Seguir el sonido</h2>
+  <small>El aparato reacciona al volumen. El micrófono solo mide cuánto suena: no graba ni envía nada.</small>
+  <select id="soundSource" aria-label="De dónde viene el sonido">
+    <option value="video">Sonido del vídeo guardado</option>
+    <option value="video-image">Sonido y movimiento del vídeo guardado</option>
+    <option value="mic">Micrófono (sirve con vídeos de webs)</option>
+  </select>
+  <label for="soundSensitivity">Sensibilidad del sonido <span id="soundSensitivityValue">5</span></label>
+  <input id="soundSensitivity" type="range" min="1" max="10" value="5">
+  <small>1 = hace falta mucho volumen · 10 = reacciona a poco</small>
+  <label for="soundLevel">Volumen detectado</label>
+  <meter id="soundLevel" min="0" max="1" value="0"></meter>
+  <button id="followSound" disabled>Seguir el sonido</button>
+
+  <h2>Sesión</h2>
+  <small>Empieza suave, sube poco a poco y termina sola.</small>
+  <select id="sessionKind" aria-label="Tipo de sesión">
+    <option value="progresiva">Progresiva</option>
+    <option value="olas">Olas</option>
+    <option value="intensa">Intensa</option>
+  </select>
+  <select id="sessionMinutes" aria-label="Duración">
+    <option value="10">10 minutos</option>
+    <option value="5">5 minutos</option>
+  </select>
+  <button id="startSession" disabled>Empezar sesión</button>
+
+  <h2>Sesión a tu medida</h2>
+  <small>Tú pones el mínimo y el máximo de cada cosa; la forma decide cómo se mueve entre los dos. Se guardan en este iPhone.</small>
+  <select id="customShape" aria-label="Forma">
+    <option value="gradual">Subida gradual</option>
+    <option value="olas">Olas</option>
+    <option value="triangulo">Sube y baja</option>
+    <option value="constante">Constante (siempre el máximo)</option>
+    <option value="aleatoria">Aleatoria</option>
+  </select>
+  <select id="customMinutes" aria-label="Duración">
+    <option value="1">1 minuto</option>
+    <option value="2">2 minutos</option>
+    <option value="3">3 minutos</option>
+    <option value="5">5 minutos</option>
+    <option value="10" selected>10 minutos</option>
+    <option value="15">15 minutos</option>
+    <option value="20">20 minutos</option>
+    <option value="30">30 minutos</option>
+  </select>
+  <select id="customChanges" aria-label="Cambios de sentido">
+    <option value="none">Sin cambios de sentido (solo izquierda)</option>
+    <option value="lentos">Cambios de sentido lentos</option>
+    <option value="normales" selected>Cambios de sentido normales</option>
+    <option value="rapidos">Cambios de sentido rápidos</option>
+    <option value="muyrapidos">Cambios de sentido muy rápidos</option>
+  </select>
+  <label for="cMinSpeed">Giro mínimo <span id="cMinSpeedValue">30</span></label>
+  <input id="cMinSpeed" type="range" min="0" max="140" value="30">
+  <label for="cMaxSpeed">Giro máximo <span id="cMaxSpeedValue">120</span></label>
+  <input id="cMaxSpeed" type="range" min="0" max="140" value="120">
+  <label for="cMinVibration">Vibración mínima <span id="cMinVibrationValue">40</span></label>
+  <input id="cMinVibration" type="range" min="0" max="255" value="40">
+  <label for="cMaxVibration">Vibración máxima <span id="cMaxVibrationValue">180</span></label>
+  <input id="cMaxVibration" type="range" min="0" max="255" value="180">
+  <label for="cMinSuction">Succión mínima <span id="cMinSuctionValue">1</span></label>
+  <input id="cMinSuction" type="range" min="0" max="7" value="1">
+  <label for="cMaxSuction">Succión máxima <span id="cMaxSuctionValue">2</span></label>
+  <input id="cMaxSuction" type="range" min="0" max="7" value="2">
+  <small>El giro llega como máximo a 140, el tope de este modelo. A la derecha el aparato no deja elegir velocidad. Con giro máximo 0 solo hay vibración y succión.</small>
+  <button id="startCustom" disabled>Empezar sesión a medida</button>
+
   <h2>Ritmo</h2>
   <select id="preset" aria-label="Ritmo preparado">
     <option value="demoledor">Demoledor</option>
@@ -89,8 +157,9 @@
 
   <script type="module">
     import {
-      createController, createSmoother, frameDifference, motionLevel, parseRhythm, presets, surprise, videoSource,
-    } from './mirage.js?v=11';
+      buildSession, createController, createSmoother, customSession, frameDifference, motionLevel, parseRhythm,
+      presets, soundLevel, soundRms, surprise, videoSource,
+    } from './mirage.js?v=12';
 
     const $ = id => document.getElementById(id);
     const uuid = short => `0000${short}-0000-1000-8000-00805f9b34fb`;
@@ -98,7 +167,14 @@
     const sliders = ['speed', 'vibration', 'suction', 'mode'];
     let controller = null;
     let running = false;
+    let sessionOn = false;
+    let sessionSource = null; // 'fixed' o 'custom'
+    const customIds = ['customShape', 'customMinutes', 'customChanges', 'cMinSpeed', 'cMaxSpeed', 'cMinVibration',
+      'cMaxVibration', 'cMinSuction', 'cMaxSuction'];
     let following = false;
+    let followKind = null; // 'image' o 'sound'
+    let followUsesVideo = false;
+    let closeSound = null;
     let analysisTimer = null;
     let surpriseText = null;
     let wakeLock = null;
@@ -112,12 +188,24 @@
 
     function refresh() {
       const connected = controller !== null;
-      const busy = running || following;
+      const busy = running || following || sessionOn;
       $('connect').disabled = busy;
-      $('start').disabled = !connected || following;
+      $('start').disabled = !connected || following || sessionOn;
       $('start').textContent = running ? 'Detener ritmo' : 'Iniciar ritmo (se repite)';
-      $('follow').disabled = !connected || running || (!following && !localVideo());
-      $('follow').textContent = following ? 'Dejar de seguir' : 'Seguir el vídeo';
+      $('startSession').disabled = !connected || running || following || (sessionOn && sessionSource !== 'fixed');
+      $('startSession').textContent = sessionOn && sessionSource === 'fixed' ? 'Detener sesión' : 'Empezar sesión';
+      $('startCustom').disabled = !connected || running || following || (sessionOn && sessionSource !== 'custom');
+      $('startCustom').textContent = sessionOn && sessionSource === 'custom' ? 'Detener sesión' : 'Empezar sesión a medida';
+      $('sessionKind').disabled = busy;
+      $('sessionMinutes').disabled = busy;
+      for (const id of customIds) $(id).disabled = busy;
+      $('follow').disabled = !connected || running || sessionOn || (following ? followKind !== 'image' : !localVideo());
+      $('follow').textContent = following && followKind === 'image' ? 'Dejar de seguir' : 'Seguir el vídeo';
+      const needsVideo = $('soundSource').value !== 'mic';
+      $('followSound').disabled = !connected || running || sessionOn
+        || (following ? followKind !== 'sound' : needsVideo && !localVideo());
+      $('followSound').textContent = following && followKind === 'sound' ? 'Dejar de seguir' : 'Seguir el sonido';
+      $('soundSource').disabled = busy;
       $('stop').disabled = !connected;
       for (const id of sliders) $(id).disabled = !connected || busy;
       $('preset').disabled = busy;
@@ -130,8 +218,12 @@
     function endFollow() {
       clearInterval(analysisTimer);
       analysisTimer = null;
+      closeSound?.();
+      closeSound = null;
       following = false;
+      followUsesVideo = false;
       $('level').value = 0;
+      $('soundLevel').value = 0;
     }
 
     function resetSliders() {
@@ -164,6 +256,7 @@
         controller?.stop().catch(() => {});
         controller = null;
         running = false;
+        sessionOn = false;
         endFollow();
         resetSliders();
         refresh();
@@ -199,6 +292,7 @@
     async function stopEverything(message) {
       const current = controller;
       running = false;
+      sessionOn = false;
       endFollow();
       wakeLock?.release().catch(() => {});
       wakeLock = null;
@@ -248,40 +342,160 @@
       }
     }
 
-    async function startFollow() {
-      if (following) return stopEverything('Seguimiento detenido.');
-      const video = localVideo();
-      if (!video) return say('Elige primero un vídeo guardado en el iPhone.');
-      if (video.paused) return say('Dale al play al vídeo y pulsa de nuevo.');
+    // Una sesión es un ritmo largo que se ejecuta una sola vez y acaba parando todo.
+    const startSession = () => (sessionOn
+      ? stopEverything('Sesión detenida.')
+      : runSession(buildSession($('sessionKind').value, Number($('sessionMinutes').value)), 'fixed'));
 
-      // Se mira una versión diminuta de cada imagen y se mide cuánto cambia.
+    function readCustom() {
+      const pair = (low, high) => [Number($(low).value), Number($(high).value)];
+      return {
+        shape: $('customShape').value,
+        minutes: Number($('customMinutes').value),
+        changes: $('customChanges').value,
+        speed: pair('cMinSpeed', 'cMaxSpeed'),
+        vibration: pair('cMinVibration', 'cMaxVibration'),
+        suction: pair('cMinSuction', 'cMaxSuction'),
+      };
+    }
+    const startCustom = () => (sessionOn ? stopEverything('Sesión detenida.') : runSession(customSession(readCustom()), 'custom'));
+
+    async function runSession({ steps, phases, total }, source) {
+      const starts = [];
+      let time = 0;
+      for (const step of steps) { starts.push(time); time += step.seconds + 0.3; }
+      const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+      sessionOn = true;
+      sessionSource = source;
+      refresh();
+      // Para que la pantalla no se apague, si el navegador lo permite.
+      try { wakeLock = await navigator.wakeLock?.request('screen') ?? null; } catch { wakeLock = null; }
+      if (!sessionOn) return;
+
+      let rounds = 0;
+      try {
+        await controller.run(() => (rounds++ === 0 ? steps : []), {
+          vibration: 0,
+          onStep: number => {
+            const elapsed = starts[number - 1];
+            const phase = phases.find(p => elapsed < p.end - 0.001) ?? phases.at(-1);
+            $('status').textContent = `Sesión · ${phase.name} · quedan ${clock(Math.max(0, Math.ceil(total - elapsed)))}`;
+          },
+        });
+      } catch (error) {
+        sessionOn = false;
+        resetSliders();
+        refresh();
+        throw error;
+      }
+      if (!sessionOn) return; // ya la paró otro botón
+      sessionOn = false;
+      wakeLock?.release().catch(() => {});
+      wakeLock = null;
+      resetSliders();
+      refresh();
+      say('Sesión terminada. Todo parado.');
+    }
+
+    // Se mira una versión diminuta de cada imagen y se mide cuánto cambia.
+    function imageSampler(video) {
       const [width, height] = [32, 18];
       const canvas = Object.assign(document.createElement('canvas'), { width, height });
       const context = canvas.getContext('2d', { willReadFrequently: true });
       const smooth = createSmoother();
       let previous = null;
-      let intensity = 0;
-      const sample = () => {
+      return () => {
         context.drawImage(video, 0, 0, width, height);
         const { data } = context.getImageData(0, 0, width, height);
-        if (previous) {
-          intensity = smooth(motionLevel(frameDifference(previous, data), Number($('sensitivity').value)));
-          $('level').value = intensity;
-        }
+        const level = previous ? smooth(motionLevel(frameDifference(previous, data), Number($('sensitivity').value))) : 0;
         previous = data;
+        $('level').value = level;
+        return level;
       };
-      try { sample(); } catch { return say('Este vídeo no permite analizar sus imágenes.'); }
+    }
+
+    // Se mide el volumen del vídeo guardado o del micrófono. Nada se graba ni se envía.
+    let audioContext = null;
+    async function soundSampler(from, video) {
+      audioContext ??= new (window.AudioContext || window.webkitAudioContext)();
+      await audioContext.resume();
+      const analyser = audioContext.createAnalyser();
+      analyser.fftSize = 2048;
+      let close;
+      if (from === 'mic') {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('este navegador no permite usar el micrófono');
+        // Sin filtros: quitan justo las diferencias de volumen que se quieren medir.
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        });
+        const node = audioContext.createMediaStreamSource(stream);
+        node.connect(analyser); // sin salida: así no se oye a sí mismo
+        close = () => { node.disconnect(); stream.getTracks().forEach(track => track.stop()); };
+      } else {
+        if (!video.audioNode) {
+          video.audioNode = audioContext.createMediaElementSource(video);
+          video.audioNode.connect(audioContext.destination); // el vídeo sigue sonando
+        }
+        video.audioNode.connect(analyser);
+        close = () => video.audioNode.disconnect(analyser);
+      }
+      const bytes = new Uint8Array(analyser.fftSize);
+      const smooth = createSmoother();
+      return {
+        close,
+        sample() {
+          analyser.getByteTimeDomainData(bytes);
+          const level = smooth(soundLevel(soundRms(bytes), Number($('soundSensitivity').value)));
+          $('soundLevel').value = level;
+          return level;
+        },
+      };
+    }
+
+    // kind 'image': sigue el movimiento. kind 'sound': sigue el sonido elegido en la lista.
+    async function startFollow(kind) {
+      if (following) return stopEverything('Seguimiento detenido.');
+      const source = kind === 'sound' ? $('soundSource').value : 'image';
+      const needsVideo = source !== 'mic';
+      const video = localVideo();
+      if (needsVideo && !video) return say('Elige primero un vídeo guardado en el iPhone.');
+      if (needsVideo && video.paused) return say('Dale al play al vídeo y pulsa de nuevo.');
 
       following = true;
+      followKind = kind;
+      followUsesVideo = needsVideo;
       refresh();
+      let image = null;
+      let sound = null;
+      try {
+        if (source === 'image' || source === 'video-image') {
+          image = imageSampler(video);
+          try { image(); } catch { throw new Error('este vídeo no permite analizar sus imágenes'); }
+        }
+        if (source !== 'image') sound = await soundSampler(source === 'mic' ? 'mic' : 'video', video);
+      } catch (error) {
+        endFollow();
+        refresh();
+        const known = {
+          NotAllowedError: 'No hay permiso para el micrófono. Actívalo para Bluefy en los ajustes del iPhone.',
+          NotFoundError: 'No se encuentra ningún micrófono.',
+        };
+        return say(known[error.name] ?? `No se pudo seguir: ${error.message}.`);
+      }
+      if (!following) return sound?.close(); // se paró mientras se preparaba
+      closeSound = sound?.close ?? null;
+
+      let intensity = 0;
       analysisTimer = setInterval(() => {
-        try { sample(); } catch { run(() => stopEverything('No se pudo analizar el vídeo.'))(); }
+        try { intensity = Math.max(image?.() ?? 0, sound?.sample() ?? 0); } catch { run(() => stopEverything('No se pudo analizar el vídeo.'))(); }
       }, 120);
       const sides = { left: 'izquierda', right: 'derecha' };
+      const what = kind === 'sound' ? 'el sonido' : 'el vídeo';
       try {
         await controller.follow(() => intensity, {
           onTick: (direction, plan) => {
-            $('status').textContent = `Siguiendo el vídeo · ${sides[direction]} · giro ${plan.speed} · vibración ${plan.vibration} · succión ${plan.suction}`;
+            $('status').textContent = `Siguiendo ${what} · ${sides[direction]} · giro ${plan.speed} · vibración ${plan.vibration} · succión ${plan.suction}`;
           },
         });
       } catch (error) {
@@ -295,7 +509,7 @@
     let videoUrl = null; // dirección temporal del archivo elegido
 
     function showVideo(element, fileUrl = null) {
-      if (following) run(() => stopEverything('Vídeo quitado: aparato parado.'))();
+      if (following && followUsesVideo) run(() => stopEverything('Vídeo quitado: aparato parado.'))();
       if (videoUrl) URL.revokeObjectURL(videoUrl);
       videoUrl = fileUrl;
       $('screen').replaceChildren(...(element ? [element] : []));
@@ -313,7 +527,7 @@
       video.addEventListener('error', () => say('Ese vídeo no se puede reproducir aquí.'));
       // Si se pausa el vídeo mientras el aparato lo sigue, se para.
       video.addEventListener('pause', () => {
-        if (following) run(() => stopEverything('Vídeo en pausa: aparato parado.'))();
+        if (following && followUsesVideo) run(() => stopEverything('Vídeo en pausa: aparato parado.'))();
       });
       return video;
     }
@@ -349,7 +563,7 @@
 
     function manual(id, action) {
       $(id).addEventListener('input', () => { $(`${id}Value`).textContent = $(id).value; });
-      $(id).addEventListener('change', run(async () => { if (controller && !running && !following) await action(); }));
+      $(id).addEventListener('change', run(async () => { if (controller && !running && !following && !sessionOn) await action(); }));
     }
     const value = id => Number($(id).value);
     manual('speed', () => controller.setManual(value('speed'), value('vibration')));
@@ -360,8 +574,38 @@
     $('connect').addEventListener('click', run(connect));
     $('preset').addEventListener('change', fillPreset);
     $('start').addEventListener('click', run(startRhythm));
-    $('follow').addEventListener('click', run(startFollow));
+    $('startSession').addEventListener('click', run(startSession));
+    $('startCustom').addEventListener('click', run(startCustom));
+
+    // Los mínimos y máximos no se cruzan; los ajustes se guardan en el iPhone.
+    const sliderPairs = [['cMinSpeed', 'cMaxSpeed'], ['cMinVibration', 'cMaxVibration'], ['cMinSuction', 'cMaxSuction']];
+    const showCustom = () => { for (const id of sliderPairs.flat()) $(`${id}Value`).textContent = $(id).value; };
+    function saveCustom() {
+      try { localStorage.setItem('custom', JSON.stringify(Object.fromEntries(customIds.map(id => [id, $(id).value])))); } catch { /* sin guardado */ }
+    }
+    function loadCustom() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('custom') ?? '{}');
+        for (const id of customIds) {
+          if (saved?.[id] === undefined) continue;
+          const before = $(id).value;
+          $(id).value = saved[id];
+          if ($(id).value === '') $(id).value = before; // una opción que ya no existe
+        }
+      } catch { /* sin guardado */ }
+      showCustom();
+    }
+    for (const [low, high] of sliderPairs) {
+      $(low).addEventListener('input', () => { if (+$(low).value > +$(high).value) $(high).value = $(low).value; showCustom(); });
+      $(high).addEventListener('input', () => { if (+$(high).value < +$(low).value) $(low).value = $(high).value; showCustom(); });
+    }
+    for (const id of customIds) $(id).addEventListener('change', saveCustom);
+    loadCustom();
+    $('follow').addEventListener('click', run(() => startFollow('image')));
+    $('followSound').addEventListener('click', run(() => startFollow('sound')));
+    $('soundSource').addEventListener('change', refresh);
     $('sensitivity').addEventListener('input', () => { $('sensitivityValue').textContent = $('sensitivity').value; });
+    $('soundSensitivity').addEventListener('input', () => { $('soundSensitivityValue').textContent = $('soundSensitivity').value; });
     $('stop').addEventListener('click', run(() => stopEverything('Todo parado.')));
     // Si se cambia de app o se bloquea la pantalla, se para.
     document.addEventListener('visibilitychange', run(async () => {
