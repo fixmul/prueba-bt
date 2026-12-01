@@ -78,7 +78,7 @@
   <div id="bar"><button id="stop" disabled>PARAR TODO</button></div>
 
   <script type="module">
-    import { createController, parseRhythm, presets, surprise, videoSource } from './mirage.js?v=8';
+    import { createController, parseRhythm, presets, surprise, videoSource } from './mirage.js?v=9';
 
     const $ = id => document.getElementById(id);
     const uuid = short => `0000${short}-0000-1000-8000-00805f9b34fb`;
@@ -245,8 +245,9 @@
       // La web de dentro no puede cambiar de página ni abrir ventanas: eso cortaría el ritmo.
       element.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
       element.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media';
-      // YouTube exige saber desde qué sitio se incrusta; a las demás webs no se les dice.
-      element.referrerPolicy = kind === 'youtube' ? 'strict-origin-when-cross-origin' : 'no-referrer';
+      // Los reproductores para insertar exigen saber desde qué sitio se incrustan (solo el
+      // dominio); a las demás webs no se les dice.
+      element.referrerPolicy = kind === 'web' ? 'no-referrer' : 'strict-origin-when-cross-origin';
       element.src = url;
       return element;
     }

@@ -111,7 +111,8 @@ export function videoSource(text) {
   if (/(^|\.)pornhub\.com$/.test(url.hostname) && url.pathname === '/view_video.php' && /^[a-z0-9]+$/i.test(key)) {
     return { kind: 'embed', url: `https://www.pornhub.com/embed/${key}` };
   }
-  return { kind: /\.(mp4|m4v|mov|webm|m3u8)$/i.test(url.pathname) ? 'file' : 'web', url: url.href };
+  if (/\.(mp4|m4v|mov|webm|m3u8)$/i.test(url.pathname)) return { kind: 'file', url: url.href };
+  return { kind: url.pathname.startsWith('/embed/') ? 'embed' : 'web', url: url.href };
 }
 
 export function createController(write) {
