@@ -42,7 +42,7 @@
   <button id="closeVideo" hidden>Quitar vídeo</button>
 
   <h2>Seguir el vídeo</h2>
-  <small>Solo con vídeos guardados en el iPhone: el aparato reacciona al movimiento de la imagen.</small>
+  <small>Solo con vídeos guardados en el iPhone: el aparato reacciona al movimiento de la imagen. Los indicadores se mueven al reproducir el vídeo aunque el aparato no esté conectado, para ajustar la sensibilidad antes.</small>
   <label for="sensitivity">Sensibilidad <span id="sensitivityValue">3</span></label>
   <input id="sensitivity" type="range" min="1" max="10" value="3">
   <small>1 = hace falta mucho movimiento · 10 = reacciona a poco</small>
@@ -176,6 +176,9 @@
     let followUsesVideo = false;
     let closeSound = null;
     let analysisTimer = null;
+    let monitorTimer = null;
+    let monitorClose = null;
+    let monitorToken = 0;
     let surpriseText = null;
     let wakeLock = null;
 
@@ -224,6 +227,9 @@
       followUsesVideo = false;
       $('level').value = 0;
       $('soundLevel').value = 0;
+      // Si el vídeo sigue en marcha, los indicadores vuelven a moverse solos.
+      const video = localVideo();
+      if (video && !video.paused) startMonitor(video);
     }
 
     function resetSliders() {
@@ -453,6 +459,43 @@
       };
     }
 
+    // Con un vídeo guardado en marcha, los indicadores se mueven aunque el aparato no esté conectado:
+    // sirve para ajustar la sensibilidad antes de empezar. No se envía nada al aparato.
+    function stopMonitor() {
+      monitorToken += 1;
+      clearInterval(monitorTimer);
+      monitorTimer = null;
+      monitorClose?.();
+      monitorClose = null;
+      $('level').value = 0;
+      $('soundLevel').value = 0;
+    }
+
+    async function startMonitor(video) {
+      stopMonitor();
+      const token = monitorToken;
+      let image = null;
+      try { image = imageSampler(video); image(); } catch { image = null; }
+      let sound = null;
+      try {
+        // El sonido solo se mide si el navegador ya permite audio; si no, el vídeo quedaría mudo.
+        await audioContext?.resume();
+        if (audioContext?.state === 'running') sound = await soundSampler('video', video);
+      } catch { sound = null; }
+      if (token !== monitorToken || video.paused || following) { sound?.close(); return; }
+      monitorClose = sound?.close ?? null;
+      monitorTimer = setInterval(() => {
+        try { image?.(); sound?.sample(); } catch { stopMonitor(); }
+      }, 120);
+    }
+
+    // El navegador solo deja sonar el audio tras un toque: se prepara con el primero que haya.
+    function unlockAudio() {
+      audioContext ??= new (window.AudioContext || window.webkitAudioContext)();
+      audioContext.resume().catch(() => {});
+    }
+    for (const type of ['click', 'touchend']) document.addEventListener(type, unlockAudio, { passive: true });
+
     // kind 'image': sigue el movimiento. kind 'sound': sigue el sonido elegido en la lista.
     async function startFollow(kind) {
       if (following) return stopEverything('Seguimiento detenido.');
@@ -462,6 +505,7 @@
       if (needsVideo && !video) return say('Elige primero un vídeo guardado en el iPhone.');
       if (needsVideo && video.paused) return say('Dale al play al vídeo y pulsa de nuevo.');
 
+      stopMonitor(); // el seguimiento mide por su cuenta
       following = true;
       followKind = kind;
       followUsesVideo = needsVideo;
@@ -509,6 +553,7 @@
     let videoUrl = null; // dirección temporal del archivo elegido
 
     function showVideo(element, fileUrl = null) {
+      stopMonitor();
       if (following && followUsesVideo) run(() => stopEverything('Vídeo quitado: aparato parado.'))();
       if (videoUrl) URL.revokeObjectURL(videoUrl);
       videoUrl = fileUrl;
@@ -523,7 +568,11 @@
       video.controls = true;
       video.loop = true;
       video.playsInline = true; // sin esto el iPhone lo abre a pantalla completa
-      if (local) video.dataset.local = '1';
+      if (local) {
+        video.dataset.local = '1';
+        video.addEventListener('play', () => { if (!following) startMonitor(video); });
+        video.addEventListener('pause', stopMonitor);
+      }
       video.addEventListener('error', () => say('Ese vídeo no se puede reproducir aquí.'));
       // Si se pausa el vídeo mientras el aparato lo sigue, se para.
       video.addEventListener('pause', () => {
