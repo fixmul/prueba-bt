@@ -26,6 +26,7 @@
     #stop { background: #b91c1c; color: #fff; font-weight: 700; border: 0; min-height: 60px; margin: 0 auto; display: block; max-width: 448px; }
     pre { font-size: 13px; white-space: pre-wrap; border: 1px solid #8886; border-radius: 8px; padding: 10px; max-height: 220px; overflow: auto; }
     small { opacity: .75; }
+    meter { width: 100%; height: 22px; }
   </style>
 </head>
 <body>
@@ -39,6 +40,15 @@
   <input id="link" type="url" placeholder="o pega un enlace https" aria-label="Enlace de vídeo" autocapitalize="off" autocorrect="off" spellcheck="false">
   <button id="openLink">Ver enlace</button>
   <button id="closeVideo" hidden>Quitar vídeo</button>
+
+  <h2>Seguir el vídeo</h2>
+  <small>Solo con vídeos guardados en el iPhone: el aparato reacciona al movimiento de la imagen.</small>
+  <label for="sensitivity">Sensibilidad <span id="sensitivityValue">3</span></label>
+  <input id="sensitivity" type="range" min="1" max="10" value="3">
+  <small>1 = hace falta mucho movimiento · 10 = reacciona a poco</small>
+  <label for="level">Movimiento detectado</label>
+  <meter id="level" min="0" max="1" value="0"></meter>
+  <button id="follow" disabled>Seguir el vídeo</button>
 
   <h2>Ritmo</h2>
   <select id="preset" aria-label="Ritmo preparado">
@@ -78,7 +88,9 @@
   <div id="bar"><button id="stop" disabled>PARAR TODO</button></div>
 
   <script type="module">
-    import { createController, parseRhythm, presets, surprise, videoSource } from './mirage.js?v=10';
+    import {
+      createController, createSmoother, frameDifference, motionLevel, parseRhythm, presets, surprise, videoSource,
+    } from './mirage.js?v=11';
 
     const $ = id => document.getElementById(id);
     const uuid = short => `0000${short}-0000-1000-8000-00805f9b34fb`;
@@ -86,6 +98,8 @@
     const sliders = ['speed', 'vibration', 'suction', 'mode'];
     let controller = null;
     let running = false;
+    let following = false;
+    let analysisTimer = null;
     let surpriseText = null;
     let wakeLock = null;
 
@@ -98,13 +112,26 @@
 
     function refresh() {
       const connected = controller !== null;
-      $('connect').disabled = running;
-      $('start').disabled = !connected;
+      const busy = running || following;
+      $('connect').disabled = busy;
+      $('start').disabled = !connected || following;
       $('start').textContent = running ? 'Detener ritmo' : 'Iniciar ritmo (se repite)';
+      $('follow').disabled = !connected || running || (!following && !localVideo());
+      $('follow').textContent = following ? 'Dejar de seguir' : 'Seguir el vídeo';
       $('stop').disabled = !connected;
-      for (const id of sliders) $(id).disabled = !connected || running;
-      $('preset').disabled = running;
-      $('rhythm').disabled = running;
+      for (const id of sliders) $(id).disabled = !connected || busy;
+      $('preset').disabled = busy;
+      $('rhythm').disabled = busy;
+    }
+
+    // Solo un vídeo elegido en el iPhone se puede analizar; los de otras webs no.
+    const localVideo = () => $('screen').querySelector('video[data-local]');
+
+    function endFollow() {
+      clearInterval(analysisTimer);
+      analysisTimer = null;
+      following = false;
+      $('level').value = 0;
     }
 
     function resetSliders() {
@@ -137,6 +164,7 @@
         controller?.stop().catch(() => {});
         controller = null;
         running = false;
+        endFollow();
         resetSliders();
         refresh();
         say('Se perdió la conexión. Si sigue en marcha, apágalo con su botón.');
@@ -171,6 +199,7 @@
     async function stopEverything(message) {
       const current = controller;
       running = false;
+      endFollow();
       wakeLock?.release().catch(() => {});
       wakeLock = null;
       if (!current) return;
@@ -219,22 +248,73 @@
       }
     }
 
+    async function startFollow() {
+      if (following) return stopEverything('Seguimiento detenido.');
+      const video = localVideo();
+      if (!video) return say('Elige primero un vídeo guardado en el iPhone.');
+      if (video.paused) return say('Dale al play al vídeo y pulsa de nuevo.');
+
+      // Se mira una versión diminuta de cada imagen y se mide cuánto cambia.
+      const [width, height] = [32, 18];
+      const canvas = Object.assign(document.createElement('canvas'), { width, height });
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      const smooth = createSmoother();
+      let previous = null;
+      let intensity = 0;
+      const sample = () => {
+        context.drawImage(video, 0, 0, width, height);
+        const { data } = context.getImageData(0, 0, width, height);
+        if (previous) {
+          intensity = smooth(motionLevel(frameDifference(previous, data), Number($('sensitivity').value)));
+          $('level').value = intensity;
+        }
+        previous = data;
+      };
+      try { sample(); } catch { return say('Este vídeo no permite analizar sus imágenes.'); }
+
+      following = true;
+      refresh();
+      analysisTimer = setInterval(() => {
+        try { sample(); } catch { run(() => stopEverything('No se pudo analizar el vídeo.'))(); }
+      }, 120);
+      const sides = { left: 'izquierda', right: 'derecha' };
+      try {
+        await controller.follow(() => intensity, {
+          onTick: (direction, plan) => {
+            $('status').textContent = `Siguiendo el vídeo · ${sides[direction]} · giro ${plan.speed} · vibración ${plan.vibration} · succión ${plan.suction}`;
+          },
+        });
+      } catch (error) {
+        endFollow();
+        resetSliders();
+        refresh();
+        throw error;
+      }
+    }
+
     let videoUrl = null; // dirección temporal del archivo elegido
 
     function showVideo(element, fileUrl = null) {
+      if (following) run(() => stopEverything('Vídeo quitado: aparato parado.'))();
       if (videoUrl) URL.revokeObjectURL(videoUrl);
       videoUrl = fileUrl;
       $('screen').replaceChildren(...(element ? [element] : []));
       $('closeVideo').hidden = !element;
+      refresh();
     }
 
-    function player(url) {
+    function player(url, local = false) {
       const video = document.createElement('video');
       video.src = url;
       video.controls = true;
       video.loop = true;
       video.playsInline = true; // sin esto el iPhone lo abre a pantalla completa
+      if (local) video.dataset.local = '1';
       video.addEventListener('error', () => say('Ese vídeo no se puede reproducir aquí.'));
+      // Si se pausa el vídeo mientras el aparato lo sigue, se para.
+      video.addEventListener('pause', () => {
+        if (following) run(() => stopEverything('Vídeo en pausa: aparato parado.'))();
+      });
       return video;
     }
 
@@ -256,7 +336,7 @@
       const file = $('file').files[0];
       if (!file) return;
       const url = URL.createObjectURL(file);
-      showVideo(player(url), url);
+      showVideo(player(url, true), url);
     });
     $('openLink').addEventListener('click', () => {
       const source = videoSource($('link').value);
@@ -269,7 +349,7 @@
 
     function manual(id, action) {
       $(id).addEventListener('input', () => { $(`${id}Value`).textContent = $(id).value; });
-      $(id).addEventListener('change', run(async () => { if (controller && !running) await action(); }));
+      $(id).addEventListener('change', run(async () => { if (controller && !running && !following) await action(); }));
     }
     const value = id => Number($(id).value);
     manual('speed', () => controller.setManual(value('speed'), value('vibration')));
@@ -280,6 +360,8 @@
     $('connect').addEventListener('click', run(connect));
     $('preset').addEventListener('change', fillPreset);
     $('start').addEventListener('click', run(startRhythm));
+    $('follow').addEventListener('click', run(startFollow));
+    $('sensitivity').addEventListener('input', () => { $('sensitivityValue').textContent = $('sensitivity').value; });
     $('stop').addEventListener('click', run(() => stopEverything('Todo parado.')));
     // Si se cambia de app o se bloquea la pantalla, se para.
     document.addEventListener('visibilitychange', run(async () => {

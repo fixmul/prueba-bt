@@ -139,6 +139,43 @@ export function videoSource(text) {
   return { kind: url.pathname.startsWith('/embed/') ? 'embed' : 'web', url: url.href };
 }
 
+// Seguir el vídeo: cuánto cambia la imagen entre dos fotogramas pequeños (RGBA).
+// Devuelve la media de la diferencia de brillo, de 0 a 255.
+export function frameDifference(a, b) {
+  const pixels = Math.min(a.length, b.length) / 4;
+  let total = 0;
+  for (let i = 0; i < pixels * 4; i += 4) {
+    total += Math.abs((a[i] - b[i]) * 299 + (a[i + 1] - b[i + 1]) * 587 + (a[i + 2] - b[i + 2]) * 114);
+  }
+  return pixels ? total / pixels / 1000 : 0;
+}
+
+// Pasa esa diferencia a un nivel de 0 a 1. Más sensibilidad (1 a 10) = menos movimiento hace falta.
+export function motionLevel(difference, sensitivity) {
+  const fullScale = 40 * 0.75 ** (sensitivity - 1);
+  return Math.min(1, Math.max(0, (difference - 0.5) / fullScale)); // por debajo de 0,5 es ruido del vídeo
+}
+
+// Sube rápido con el movimiento y baja despacio, para que no tiemble.
+export function createSmoother(attack = 0.5, decay = 0.1) {
+  let value = 0;
+  return next => {
+    value += (next - value) * (next > value ? attack : decay);
+    return value;
+  };
+}
+
+// Qué pedir al aparato según el nivel de movimiento. Mismos topes que los ritmos.
+export function followPlan(intensity) {
+  const level = Math.min(1, Math.max(0, intensity));
+  return {
+    speed: Math.round(40 + 100 * level),
+    vibration: Math.round(40 + 140 * level),
+    suction: level > 0.5 ? 2 : 1,
+    period: Math.max(0.8, 4 - 3.2 * level), // segundos hasta cambiar de sentido; nunca menos de 0,8
+  };
+}
+
 export function createController(write) {
   let queue = Promise.resolve();
   let generation = 0;
@@ -164,6 +201,21 @@ export function createController(write) {
     wake();
   }
 
+  // Empieza una tarea larga (ritmo o seguimiento) y corta la anterior.
+  function begin() {
+    cancel();
+    const mine = generation;
+    const cancelled = () => mine !== generation;
+    // Nada se envía después de PARAR: se comprueba justo antes de cada orden.
+    const order = bytes => (cancelled() ? Promise.resolve() : send(bytes));
+    const sleep = ms => new Promise(resolve => {
+      if (cancelled()) return resolve();
+      const timer = setTimeout(resolve, ms);
+      wake = () => { clearTimeout(timer); resolve(); };
+    });
+    return { cancelled, order, sleep };
+  }
+
   return {
     stop() {
       cancel();
@@ -174,18 +226,65 @@ export function createController(write) {
     setSuction: level => send(packets.suction(level)),
     setMode: mode => send(mode ? packets.mode(mode) : packets.modeStop()),
 
+    // Sigue un nivel de movimiento (0 a 1, leído en cada vuelta) hasta que se llame a stop().
+    // A la izquierda ajusta velocidad y vibración; a la derecha, la vibración queda como estaba al cambiar.
+    async follow(read, { onTick = () => {}, tick = 250, gap = 300, unit = 1000 } = {}) {
+      const { cancelled, order, sleep } = begin();
+      let direction = 'left';
+      let sent = { speed: -1, vibration: -1, suction: -1 };
+
+      const setSuction = async plan => {
+        if (plan.suction === sent.suction) return;
+        sent.suction = plan.suction;
+        await order(packets.suction(plan.suction));
+      };
+      const adjust = async plan => {
+        await setSuction(plan);
+        if (Math.abs(plan.speed - sent.speed) < 5 && Math.abs(plan.vibration - sent.vibration) < 8) return;
+        sent = { ...sent, speed: plan.speed, vibration: plan.vibration };
+        await order(packets.speed(plan.speed, plan.vibration));
+      };
+      const flip = async plan => {
+        // Parar, esperar y arrancar al otro lado. Vibración y succión van antes que el giro.
+        await order(direction === 'left' ? packets.speed(0, Math.max(sent.vibration, 0)) : packets.modeStop());
+        await sleep(gap);
+        if (cancelled()) return;
+        await setSuction(plan);
+        sent = { ...sent, vibration: plan.vibration };
+        if (direction === 'left') {
+          direction = 'right';
+          await order(packets.speed(0, plan.vibration));
+          await order(packets.right());
+        } else {
+          direction = 'left';
+          sent.speed = plan.speed;
+          await order(packets.speed(plan.speed, plan.vibration));
+        }
+      };
+
+      try {
+        await order(packets.speed(0, 0));
+        await order(packets.modeStop());
+        let lastFlip = Date.now();
+        while (!cancelled()) {
+          const plan = followPlan(read());
+          onTick(direction, plan);
+          if (Date.now() - lastFlip >= plan.period * unit) {
+            await flip(plan);
+            lastFlip = Date.now();
+          } else {
+            await adjust(plan);
+          }
+          await sleep(tick);
+        }
+      } finally {
+        if (!cancelled()) await stopAll();
+      }
+    },
+
     // Repite las vueltas hasta que se llame a stop(). Al acabar o fallar, para todo.
     async run(nextRound, { vibration = 0, onStep = () => {}, gap = 300, unit = 1000 } = {}) {
-      cancel();
-      const mine = generation;
-      const cancelled = () => mine !== generation;
-      // Nada se envía después de PARAR: se comprueba justo antes de cada orden.
-      const order = bytes => (cancelled() ? Promise.resolve() : send(bytes));
-      const sleep = ms => new Promise(resolve => {
-        if (cancelled()) return resolve();
-        const timer = setTimeout(resolve, ms);
-        wake = () => { clearTimeout(timer); resolve(); };
-      });
+      const { cancelled, order, sleep } = begin();
 
       let active = 'pause';
       try {
