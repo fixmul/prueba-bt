@@ -5,153 +5,255 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Control</title>
   <style>
-    :root { color-scheme: light dark; }
-    body { font: 17px/1.45 -apple-system, system-ui, sans-serif; margin: 0 auto; max-width: 480px; padding: 16px 16px 100px; }
+    :root {
+      color-scheme: light dark;
+      --bg: #f3f3f7; --card: #ffffff; --field: #ececf2; --line: #dcdce4;
+      --text: #17171c; --muted: #62626e; --accent: #5b3df5; --on-accent: #ffffff; --danger: #c62828;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0e0e12; --card: #1a1a21; --field: #262630; --line: #2c2c36;
+        --text: #f2f2f6; --muted: #a3a3b0; --accent: #8c78ff; --on-accent: #0e0e12; --danger: #d33a3a;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 -apple-system, system-ui, sans-serif; }
+    .page { max-width: 480px; margin: 0 auto; padding: 0 16px 120px; }
+    [hidden] { display: none !important; }
+
+    #top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: calc(env(safe-area-inset-top) + 10px) 0 10px; }
+    .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     h1 { font-size: 22px; margin: 0; }
-    h2 { font-size: 17px; margin: 22px 0 6px; }
-    button, select, textarea, input[type=url] { font: inherit; width: 100%; box-sizing: border-box; border-radius: 12px; border: 1px solid #8886; }
-    button, select, input[type=url] { min-height: 52px; margin-top: 8px; }
-    input[type=url] { padding: 0 10px; }
-    input[type=file] { font: inherit; max-width: 100%; margin-top: 8px; }
+    #status { margin: 6px 0 10px; font-size: 14px; font-weight: 500; min-height: 2.6em; }
+
+    .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; background: var(--field); border-radius: 14px; }
+    .tabs button { margin: 0; min-height: 40px; border: 0; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; border-radius: 10px; }
+    .tabs button[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-top: 12px; }
+    .card h2 { font-size: 16px; margin: 0 0 2px; }
+    .card small { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .group { margin-top: 14px; font-size: 14px; font-weight: 600; }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .pair label { color: var(--muted); }
+
+    button, select, textarea, input[type=url] {
+      font: inherit; width: 100%; color: var(--text); background: var(--field);
+      border: 1px solid var(--line); border-radius: 12px;
+    }
+    button, select, input[type=url] { min-height: 48px; margin-top: 8px; }
+    input[type=url] { padding: 0 12px; }
+    input[type=file] { font: inherit; width: 100%; margin-top: 8px; color: var(--muted); }
+    input[type=file]::file-selector-button {
+      font: inherit; font-weight: 600; margin-right: 10px; padding: 10px 14px; border: 0; border-radius: 10px;
+      background: var(--accent); color: var(--on-accent);
+    }
+    textarea { margin-top: 8px; padding: 10px; font: 15px/1.4 ui-monospace, monospace; }
+    button.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
+    #connect { width: auto; margin: 0; padding: 0 20px; min-height: 42px; }
+    button:disabled, select:disabled, textarea:disabled, input:disabled { opacity: .45; }
+
+    label { display: flex; justify-content: space-between; margin-top: 10px; font-size: 14px; }
+    label span { font-variant-numeric: tabular-nums; font-weight: 600; }
+    input[type=range] { width: 100%; height: 36px; margin: 2px 0 0; accent-color: var(--accent); }
+    meter { width: 100%; height: 22px; }
+
+    #screen:empty { display: none; }
     #screen video, #screen iframe { display: block; width: 100%; border: 0; border-radius: 12px; background: #000; margin-top: 8px; }
     #screen video { max-height: 45vh; }
     #screen iframe { aspect-ratio: 16 / 9; }
     #screen iframe.web { aspect-ratio: auto; height: 55vh; }
-    textarea { margin-top: 8px; padding: 10px; font: 16px/1.4 ui-monospace, monospace; }
-    input[type=range] { width: 100%; height: 40px; }
-    label { display: flex; justify-content: space-between; margin-top: 8px; }
-    button:disabled, select:disabled, textarea:disabled, input:disabled { opacity: .45; }
-    #status { font-weight: 600; min-height: 3em; }
-    #bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: Canvas; }
-    #stop { background: #b91c1c; color: #fff; font-weight: 700; border: 0; min-height: 60px; margin: 0 auto; display: block; max-width: 448px; }
-    pre { font-size: 13px; white-space: pre-wrap; border: 1px solid #8886; border-radius: 8px; padding: 10px; max-height: 220px; overflow: auto; }
-    small { opacity: .75; }
-    meter { width: 100%; height: 22px; }
+
+    details summary { cursor: pointer; font-weight: 600; }
+    pre { font-size: 12px; white-space: pre-wrap; border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 220px; overflow: auto; }
+
+    #bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
+    #stop { background: var(--danger); color: #fff; font-weight: 700; border: 0; min-height: 58px; margin: 0 auto; display: block; max-width: 448px; }
   </style>
 </head>
 <body>
-  <h1>Control</h1>
-  <p id="status">Sin conectar.</p>
-  <button id="connect">Conectar</button>
+  <div class="page">
+    <header id="top">
+      <div class="head">
+        <h1>Control</h1>
+        <button id="connect" class="primary">Conectar</button>
+      </div>
+      <p id="status">Sin conectar.</p>
+      <nav class="tabs" role="tablist" aria-label="Secciones">
+        <button role="tab" data-tab="session" aria-selected="true" aria-controls="panel-session">Sesión</button>
+        <button role="tab" data-tab="video" aria-selected="false" aria-controls="panel-video">Vídeo</button>
+        <button role="tab" data-tab="rhythm" aria-selected="false" aria-controls="panel-rhythm">Ritmo</button>
+        <button role="tab" data-tab="manual" aria-selected="false" aria-controls="panel-manual">A mano</button>
+      </nav>
+    </header>
 
-  <h2>Vídeo</h2>
-  <div id="screen"></div>
-  <input id="file" type="file" accept="video/*" aria-label="Elegir un vídeo del iPhone">
-  <input id="link" type="url" placeholder="o pega un enlace https" aria-label="Enlace de vídeo" autocapitalize="off" autocorrect="off" spellcheck="false">
-  <button id="openLink">Ver enlace</button>
-  <button id="closeVideo" hidden>Quitar vídeo</button>
+    <section id="panel-session" role="tabpanel">
+      <div class="card">
+        <h2>Sesiones preparadas</h2>
+        <small>Empiezan suaves, suben poco a poco y terminan solas.</small>
+        <select id="sessionKind" aria-label="Tipo de sesión">
+          <option value="progresiva">Progresiva</option>
+          <option value="olas">Olas</option>
+          <option value="intensa">Intensa</option>
+        </select>
+        <select id="sessionMinutes" aria-label="Duración">
+          <option value="10">10 minutos</option>
+          <option value="5">5 minutos</option>
+        </select>
+        <button id="startSession" class="primary" disabled>Empezar sesión</button>
+      </div>
 
-  <h2>Seguir el vídeo</h2>
-  <small>Solo con vídeos guardados en el iPhone: el aparato reacciona al movimiento de la imagen. Los indicadores se mueven al reproducir el vídeo aunque el aparato no esté conectado, para ajustar la sensibilidad antes.</small>
-  <label for="sensitivity">Sensibilidad <span id="sensitivityValue">3</span></label>
-  <input id="sensitivity" type="range" min="1" max="10" value="3">
-  <small>1 = hace falta mucho movimiento · 10 = reacciona a poco</small>
-  <label for="level">Movimiento detectado</label>
-  <meter id="level" min="0" max="1" value="0"></meter>
-  <button id="follow" disabled>Seguir el vídeo</button>
+      <div class="card">
+        <h2>A tu medida</h2>
+        <small>Pones el mínimo y el máximo de cada cosa; la forma decide cómo se mueve entre los dos. Se guardan en este iPhone.</small>
+        <div class="pair">
+          <select id="customShape" aria-label="Forma">
+            <option value="gradual">Subida gradual</option>
+            <option value="olas">Olas</option>
+            <option value="triangulo">Sube y baja</option>
+            <option value="constante">Constante (el máximo)</option>
+            <option value="aleatoria">Aleatoria</option>
+          </select>
+          <select id="customMinutes" aria-label="Duración">
+            <option value="1">1 minuto</option>
+            <option value="2">2 minutos</option>
+            <option value="3">3 minutos</option>
+            <option value="5">5 minutos</option>
+            <option value="10" selected>10 minutos</option>
+            <option value="15">15 minutos</option>
+            <option value="20">20 minutos</option>
+            <option value="30">30 minutos</option>
+          </select>
+        </div>
+        <select id="customChanges" aria-label="Cambios de sentido">
+          <option value="none">Sin cambios de sentido (solo izquierda)</option>
+          <option value="lentos">Cambios de sentido lentos</option>
+          <option value="normales" selected>Cambios de sentido normales</option>
+          <option value="rapidos">Cambios de sentido rápidos</option>
+          <option value="muyrapidos">Cambios de sentido muy rápidos</option>
+        </select>
 
-  <h2>Seguir el sonido</h2>
-  <small>El aparato reacciona al volumen. El micrófono solo mide cuánto suena: no graba ni envía nada.</small>
-  <select id="soundSource" aria-label="De dónde viene el sonido">
-    <option value="video">Sonido del vídeo guardado</option>
-    <option value="video-image">Sonido y movimiento del vídeo guardado</option>
-    <option value="mic">Micrófono (sirve con vídeos de webs)</option>
-  </select>
-  <label for="soundSensitivity">Sensibilidad del sonido <span id="soundSensitivityValue">5</span></label>
-  <input id="soundSensitivity" type="range" min="1" max="10" value="5">
-  <small>1 = hace falta mucho volumen · 10 = reacciona a poco</small>
-  <label for="soundLevel">Volumen detectado</label>
-  <meter id="soundLevel" min="0" max="1" value="0"></meter>
-  <button id="followSound" disabled>Seguir el sonido</button>
+        <div class="group">Giro (0–140)</div>
+        <div class="pair">
+          <div>
+            <label for="cMinSpeed">Mínimo <span id="cMinSpeedValue">30</span></label>
+            <input id="cMinSpeed" type="range" min="0" max="140" value="30">
+          </div>
+          <div>
+            <label for="cMaxSpeed">Máximo <span id="cMaxSpeedValue">120</span></label>
+            <input id="cMaxSpeed" type="range" min="0" max="140" value="120">
+          </div>
+        </div>
+        <div class="group">Vibración (0–255)</div>
+        <div class="pair">
+          <div>
+            <label for="cMinVibration">Mínimo <span id="cMinVibrationValue">40</span></label>
+            <input id="cMinVibration" type="range" min="0" max="255" value="40">
+          </div>
+          <div>
+            <label for="cMaxVibration">Máximo <span id="cMaxVibrationValue">180</span></label>
+            <input id="cMaxVibration" type="range" min="0" max="255" value="180">
+          </div>
+        </div>
+        <div class="group">Succión (0–7)</div>
+        <div class="pair">
+          <div>
+            <label for="cMinSuction">Mínimo <span id="cMinSuctionValue">1</span></label>
+            <input id="cMinSuction" type="range" min="0" max="7" value="1">
+          </div>
+          <div>
+            <label for="cMaxSuction">Máximo <span id="cMaxSuctionValue">2</span></label>
+            <input id="cMaxSuction" type="range" min="0" max="7" value="2">
+          </div>
+        </div>
+        <small>El giro llega como máximo a 140, el tope de este modelo. A la derecha el aparato no deja elegir velocidad. Con giro máximo 0 solo hay vibración y succión.</small>
+        <button id="startCustom" class="primary" disabled>Empezar sesión a medida</button>
+      </div>
+    </section>
 
-  <h2>Sesión</h2>
-  <small>Empieza suave, sube poco a poco y termina sola.</small>
-  <select id="sessionKind" aria-label="Tipo de sesión">
-    <option value="progresiva">Progresiva</option>
-    <option value="olas">Olas</option>
-    <option value="intensa">Intensa</option>
-  </select>
-  <select id="sessionMinutes" aria-label="Duración">
-    <option value="10">10 minutos</option>
-    <option value="5">5 minutos</option>
-  </select>
-  <button id="startSession" disabled>Empezar sesión</button>
+    <section id="panel-video" role="tabpanel" hidden>
+      <div class="card">
+        <h2>Vídeo</h2>
+        <div id="screen"></div>
+        <input id="file" type="file" accept="video/*" aria-label="Elegir un vídeo del iPhone">
+        <input id="link" type="url" placeholder="o pega un enlace https" aria-label="Enlace de vídeo" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button id="openLink">Ver enlace</button>
+        <button id="closeVideo" hidden>Quitar vídeo</button>
+      </div>
 
-  <h2>Sesión a tu medida</h2>
-  <small>Tú pones el mínimo y el máximo de cada cosa; la forma decide cómo se mueve entre los dos. Se guardan en este iPhone.</small>
-  <select id="customShape" aria-label="Forma">
-    <option value="gradual">Subida gradual</option>
-    <option value="olas">Olas</option>
-    <option value="triangulo">Sube y baja</option>
-    <option value="constante">Constante (siempre el máximo)</option>
-    <option value="aleatoria">Aleatoria</option>
-  </select>
-  <select id="customMinutes" aria-label="Duración">
-    <option value="1">1 minuto</option>
-    <option value="2">2 minutos</option>
-    <option value="3">3 minutos</option>
-    <option value="5">5 minutos</option>
-    <option value="10" selected>10 minutos</option>
-    <option value="15">15 minutos</option>
-    <option value="20">20 minutos</option>
-    <option value="30">30 minutos</option>
-  </select>
-  <select id="customChanges" aria-label="Cambios de sentido">
-    <option value="none">Sin cambios de sentido (solo izquierda)</option>
-    <option value="lentos">Cambios de sentido lentos</option>
-    <option value="normales" selected>Cambios de sentido normales</option>
-    <option value="rapidos">Cambios de sentido rápidos</option>
-    <option value="muyrapidos">Cambios de sentido muy rápidos</option>
-  </select>
-  <label for="cMinSpeed">Giro mínimo <span id="cMinSpeedValue">30</span></label>
-  <input id="cMinSpeed" type="range" min="0" max="140" value="30">
-  <label for="cMaxSpeed">Giro máximo <span id="cMaxSpeedValue">120</span></label>
-  <input id="cMaxSpeed" type="range" min="0" max="140" value="120">
-  <label for="cMinVibration">Vibración mínima <span id="cMinVibrationValue">40</span></label>
-  <input id="cMinVibration" type="range" min="0" max="255" value="40">
-  <label for="cMaxVibration">Vibración máxima <span id="cMaxVibrationValue">180</span></label>
-  <input id="cMaxVibration" type="range" min="0" max="255" value="180">
-  <label for="cMinSuction">Succión mínima <span id="cMinSuctionValue">1</span></label>
-  <input id="cMinSuction" type="range" min="0" max="7" value="1">
-  <label for="cMaxSuction">Succión máxima <span id="cMaxSuctionValue">2</span></label>
-  <input id="cMaxSuction" type="range" min="0" max="7" value="2">
-  <small>El giro llega como máximo a 140, el tope de este modelo. A la derecha el aparato no deja elegir velocidad. Con giro máximo 0 solo hay vibración y succión.</small>
-  <button id="startCustom" disabled>Empezar sesión a medida</button>
+      <div class="card">
+        <h2>Seguir el movimiento</h2>
+        <small>Solo con vídeos guardados en el iPhone. Los indicadores se mueven al reproducir, aunque el aparato no esté conectado, para ajustar la sensibilidad antes.</small>
+        <label for="sensitivity">Sensibilidad <span id="sensitivityValue">3</span></label>
+        <input id="sensitivity" type="range" min="1" max="10" value="3">
+        <small>1 = hace falta mucho movimiento · 10 = reacciona a poco</small>
+        <label for="level">Movimiento detectado</label>
+        <meter id="level" min="0" max="1" value="0"></meter>
+        <button id="follow" class="primary" disabled>Seguir el vídeo</button>
+      </div>
 
-  <h2>Ritmo</h2>
-  <select id="preset" aria-label="Ritmo preparado">
-    <option value="demoledor">Demoledor</option>
-    <option value="extremo">Extremo</option>
-    <option value="relampago">Relámpago</option>
-    <option value="marea">Marea</option>
-    <option value="escalada">Escalada</option>
-    <option value="latido">Latido</option>
-    <option value="izquierdas">Más izquierda</option>
-    <option value="derechas">Más derecha</option>
-    <option value="montana">Montaña rusa</option>
-    <option value="olas">Olas</option>
-    <option value="golpes">Golpes</option>
-    <option value="sentidos">Sentidos</option>
-    <option value="sorpresa">Sorpresa</option>
-  </select>
-  <textarea id="rhythm" rows="6" aria-label="Pasos del ritmo" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
-  <small>100x3 · izq x 3 · der x 3 · m4x3 · pausa 1. Opcional: v0–255 vibración, s0–7 succión.</small>
-  <button id="start" disabled>Iniciar ritmo (se repite)</button>
+      <div class="card">
+        <h2>Seguir el sonido</h2>
+        <small>El aparato reacciona al volumen. El micrófono solo mide cuánto suena: no graba ni envía nada.</small>
+        <select id="soundSource" aria-label="De dónde viene el sonido">
+          <option value="video">Sonido del vídeo guardado</option>
+          <option value="video-image">Sonido y movimiento del vídeo guardado</option>
+          <option value="mic">Micrófono (sirve con vídeos de webs)</option>
+        </select>
+        <label for="soundSensitivity">Sensibilidad del sonido <span id="soundSensitivityValue">5</span></label>
+        <input id="soundSensitivity" type="range" min="1" max="10" value="5">
+        <small>1 = hace falta mucho volumen · 10 = reacciona a poco</small>
+        <label for="soundLevel">Volumen detectado</label>
+        <meter id="soundLevel" min="0" max="1" value="0"></meter>
+        <button id="followSound" class="primary" disabled>Seguir el sonido</button>
+      </div>
+    </section>
 
-  <h2>A mano</h2>
-  <label for="speed">Giro <span id="speedValue">0</span></label>
-  <input id="speed" type="range" min="0" max="255" value="0" disabled>
-  <label for="vibration">Vibración <span id="vibrationValue">0</span></label>
-  <input id="vibration" type="range" min="0" max="255" value="0" disabled>
-  <label for="suction">Succión <span id="suctionValue">0</span></label>
-  <input id="suction" type="range" min="0" max="7" value="0" disabled>
-  <label for="mode">Modo <span id="modeValue">0</span></label>
-  <input id="mode" type="range" min="0" max="7" value="0" disabled>
+    <section id="panel-rhythm" role="tabpanel" hidden>
+      <div class="card">
+        <h2>Ritmo</h2>
+        <small>Se repite hasta que lo detengas.</small>
+        <select id="preset" aria-label="Ritmo preparado">
+          <option value="demoledor">Demoledor</option>
+          <option value="extremo">Extremo</option>
+          <option value="relampago">Relámpago</option>
+          <option value="marea">Marea</option>
+          <option value="escalada">Escalada</option>
+          <option value="latido">Latido</option>
+          <option value="izquierdas">Más izquierda</option>
+          <option value="derechas">Más derecha</option>
+          <option value="montana">Montaña rusa</option>
+          <option value="olas">Olas</option>
+          <option value="golpes">Golpes</option>
+          <option value="sentidos">Sentidos</option>
+          <option value="sorpresa">Sorpresa</option>
+        </select>
+        <textarea id="rhythm" rows="6" aria-label="Pasos del ritmo" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+        <small>100x3 · izq x 3 · der x 3 · m4x3 · pausa 1. Opcional: v0–255 vibración, s0–7 succión.</small>
+        <button id="start" class="primary" disabled>Iniciar ritmo (se repite)</button>
+      </div>
+    </section>
 
-  <details>
-    <summary>Registro</summary>
-    <pre id="log"></pre>
-  </details>
+    <section id="panel-manual" role="tabpanel" hidden>
+      <div class="card">
+        <h2>A mano</h2>
+        <label for="speed">Giro <span id="speedValue">0</span></label>
+        <input id="speed" type="range" min="0" max="255" value="0" disabled>
+        <label for="vibration">Vibración <span id="vibrationValue">0</span></label>
+        <input id="vibration" type="range" min="0" max="255" value="0" disabled>
+        <label for="suction">Succión <span id="suctionValue">0</span></label>
+        <input id="suction" type="range" min="0" max="7" value="0" disabled>
+        <label for="mode">Modo <span id="modeValue">0</span></label>
+        <input id="mode" type="range" min="0" max="7" value="0" disabled>
+      </div>
+      <div class="card">
+        <details>
+          <summary>Registro</summary>
+          <pre id="log"></pre>
+        </details>
+      </div>
+    </section>
+  </div>
 
   <div id="bar"><button id="stop" disabled>PARAR TODO</button></div>
 
@@ -660,6 +762,19 @@
     document.addEventListener('visibilitychange', run(async () => {
       if (document.hidden && controller) await stopEverything('Parado al salir de la página.');
     }));
+
+    // Pestañas: se recuerda la última que se usó.
+    const tabButtons = [...document.querySelectorAll('[role=tab]')];
+    const panels = [...document.querySelectorAll('[role=tabpanel]')];
+    function showTab(name) {
+      for (const tab of tabButtons) tab.setAttribute('aria-selected', String(tab.dataset.tab === name));
+      for (const panel of panels) panel.hidden = panel.id !== `panel-${name}`;
+      try { localStorage.setItem('tab', name); } catch { /* sin guardado */ }
+    }
+    for (const tab of tabButtons) tab.addEventListener('click', () => showTab(tab.dataset.tab));
+    let lastTab = null;
+    try { lastTab = localStorage.getItem('tab'); } catch { /* sin guardado */ }
+    showTab(tabButtons.some(tab => tab.dataset.tab === lastTab) ? lastTab : 'session');
     fillPreset();
     refresh();
   </script>
