@@ -85,6 +85,30 @@ export function surprise(random = Math.random) {
   return parts.join(', ');
 }
 
+// Qué hacer con un enlace de vídeo. Devuelve { kind, url } o { error }.
+export function videoSource(text) {
+  const invalid = { error: 'Pega el enlace https de un vídeo concreto.' };
+  const typed = text.trim();
+  if (!typed || /\s/.test(typed)) return invalid;
+  let url;
+  try {
+    url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`);
+  } catch {
+    return invalid;
+  }
+  if (url.protocol !== 'https:' || !url.hostname.includes('.')) return invalid;
+
+  const host = url.hostname.replace(/^(www|m)\./, '');
+  if (host === 'youtu.be' || host === 'youtube.com') {
+    const match = host === 'youtu.be'
+      ? /^\/([\w-]{11})$/.exec(url.pathname)
+      : /^\/(?:shorts\/|embed\/|live\/)([\w-]{11})$/.exec(url.pathname)
+        ?? /^([\w-]{11})$/.exec(url.pathname === '/watch' ? url.searchParams.get('v') ?? '' : '');
+    return match ? { kind: 'youtube', url: `https://www.youtube-nocookie.com/embed/${match[1]}?playsinline=1` } : invalid;
+  }
+  return { kind: /\.(mp4|m4v|mov|webm|m3u8)$/i.test(url.pathname) ? 'file' : 'web', url: url.href };
+}
+
 export function createController(write) {
   let queue = Promise.resolve();
   let generation = 0;
