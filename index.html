@@ -8,12 +8,12 @@
     :root {
       color-scheme: light dark;
       --bg: #f3f3f7; --card: #ffffff; --field: #ececf2; --line: #dcdce4;
-      --text: #17171c; --muted: #62626e; --accent: #5b3df5; --on-accent: #ffffff; --danger: #c62828;
+      --text: #17171c; --muted: #62626e; --accent: #5b3df5; --on-accent: #ffffff; --danger: #c62828; --rx: #1a7f37;
     }
     @media (prefers-color-scheme: dark) {
       :root {
         --bg: #0e0e12; --card: #1a1a21; --field: #262630; --line: #2c2c36;
-        --text: #f2f2f6; --muted: #a3a3b0; --accent: #8c78ff; --on-accent: #0e0e12; --danger: #d33a3a;
+        --text: #f2f2f6; --muted: #a3a3b0; --accent: #8c78ff; --on-accent: #0e0e12; --danger: #d33a3a; --rx: #5fd38a;
       }
     }
     * { box-sizing: border-box; }
@@ -26,8 +26,8 @@
     h1 { font-size: 22px; margin: 0; }
     #status { margin: 6px 0 10px; font-size: 14px; font-weight: 500; min-height: 2.6em; }
 
-    .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; background: var(--field); border-radius: 14px; }
-    .tabs button { margin: 0; min-height: 40px; border: 0; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; border-radius: 10px; }
+    .tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 4px; background: var(--field); border-radius: 14px; }
+    .tabs button { margin: 0; padding: 0 2px; min-height: 40px; border: 0; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; border-radius: 10px; }
     .tabs button[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
 
     .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-top: 12px; }
@@ -64,8 +64,20 @@
     #screen iframe { aspect-ratio: 16 / 9; }
     #screen iframe.web { aspect-ratio: auto; height: 55vh; }
 
-    details summary { cursor: pointer; font-weight: 600; }
-    pre { font-size: 12px; white-space: pre-wrap; border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 220px; overflow: auto; }
+    .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .chips button { margin-top: 0; min-height: 44px; font-weight: 600; }
+    .noterow { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+    .noterow button { width: auto; padding: 0 16px; }
+    input[type=text] { font: inherit; width: 100%; min-height: 48px; margin-top: 8px; padding: 0 12px; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 12px; }
+    .check { justify-content: flex-start; gap: 10px; align-items: center; }
+    .check input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+    .count { margin: 6px 0 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .logbox { margin-top: 8px; height: 50vh; overflow: auto; padding: 8px; background: var(--field); border: 1px solid var(--line); border-radius: 10px; font: 12px/1.55 ui-monospace, monospace; }
+    .logbox .row { white-space: pre-wrap; word-break: break-all; }
+    .logbox .tx { color: var(--muted); }
+    .logbox .rx { color: var(--rx); font-weight: 700; }
+    .logbox .note { color: var(--accent); font-weight: 700; }
+    .logbox .empty { color: var(--muted); font-family: inherit; }
 
     #bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
     #stop { background: var(--danger); color: #fff; font-weight: 700; border: 0; min-height: 58px; margin: 0 auto; display: block; max-width: 448px; }
@@ -84,6 +96,7 @@
         <button role="tab" data-tab="video" aria-selected="false" aria-controls="panel-video">Vídeo</button>
         <button role="tab" data-tab="rhythm" aria-selected="false" aria-controls="panel-rhythm">Ritmo</button>
         <button role="tab" data-tab="manual" aria-selected="false" aria-controls="panel-manual">A mano</button>
+        <button role="tab" data-tab="log" aria-selected="false" aria-controls="panel-log">Registro</button>
       </nav>
     </header>
 
@@ -246,11 +259,30 @@
         <label for="mode">Modo <span id="modeValue">0</span></label>
         <input id="mode" type="range" min="0" max="7" value="0" disabled>
       </div>
+    </section>
+
+    <section id="panel-log" role="tabpanel" hidden>
       <div class="card">
-        <details>
-          <summary>Registro</summary>
-          <pre id="log"></pre>
-        </details>
+        <h2>Registro</h2>
+        <small>Lo que se envía al aparato (→) y lo que el aparato contesta (←). Solo existe mientras la app está abierta y conectada: no se guarda ni se envía a ningún sitio, y se borra al desconectar o al salir.</small>
+        <div class="chips">
+          <button data-note="Botón giro">Botón giro</button>
+          <button data-note="Botón vibración">Botón vibración</button>
+          <button data-note="Botón succión">Botón succión</button>
+          <button data-note="Otro botón">Otro botón</button>
+        </div>
+        <div class="noterow">
+          <input id="noteText" type="text" placeholder="Nota, por ejemplo: la pantalla marca 3" aria-label="Nota para el registro" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+          <button id="addNote">Apuntar</button>
+        </div>
+        <small>Un toque en un botón apunta la hora exacta, para ver qué contesta el aparato justo después.</small>
+        <label class="check" for="onlyRx"><input id="onlyRx" type="checkbox"> Ocultar lo que se envía (dejar lo que contesta el aparato y mis notas)</label>
+        <p id="logCount" class="count">Enviado: 0 · Recibido: 0</p>
+        <div id="log" class="logbox" role="log" aria-live="off"></div>
+        <div class="pair">
+          <button id="copyLog">Copiar</button>
+          <button id="clearLog">Borrar</button>
+        </div>
       </div>
     </section>
   </div>
@@ -259,8 +291,8 @@
 
   <script type="module">
     import {
-      buildSession, createController, createSmoother, customSession, frameDifference, motionLevel, parseRhythm,
-      presets, soundLevel, soundRms, surprise, videoSource,
+      buildSession, createController, createSmoother, customSession, formatBytes, frameDifference, motionLevel,
+      parseRhythm, presets, soundLevel, soundRms, surprise, videoSource,
     } from './mirage.js?v=12';
 
     const $ = id => document.getElementById(id);
@@ -284,11 +316,74 @@
     let surpriseText = null;
     let wakeLock = null;
 
-    function log(message) {
-      const lines = $('log').textContent.split('\n').slice(-200);
-      $('log').textContent = [...lines, `${new Date().toLocaleTimeString('es-ES')}  ${message}`].join('\n');
-      $('log').scrollTop = $('log').scrollHeight;
+    // Registro: vive solo en memoria. No se guarda en el iPhone ni se envía a ningún sitio.
+    const logEntries = [];
+    const logCounts = { tx: 0, rx: 0 };
+    const arrows = { tx: '→', rx: '←', info: '·', note: '✎' };
+    let logPending = false;
+    const stamp = date => `${date.toLocaleTimeString('es-ES', { hour12: false })}.${String(date.getMilliseconds()).padStart(3, '0')}`;
+    const lineText = entry => `${stamp(entry.time)} ${arrows[entry.kind]} ${entry.text}`;
+    const visibleEntries = () => logEntries.filter(entry => !$('onlyRx').checked || entry.kind !== 'tx');
+
+    function addLog(kind, text) {
+      logEntries.push({ time: new Date(), kind, text });
+      if (kind === 'tx' || kind === 'rx') logCounts[kind] += 1;
+      if (logEntries.length > 1000) {
+        // Los envíos son los que más abundan: se descartan antes que lo que contesta el aparato.
+        const index = logEntries.findIndex(entry => entry.kind === 'tx');
+        logEntries.splice(index === -1 ? 0 : index, 1);
+      }
+      if (!$('panel-log').hidden && !logPending) {
+        logPending = true;
+        setTimeout(() => { logPending = false; renderLog(); }, 50);
+      }
     }
+    const log = message => addLog('info', message);
+    const logBytes = (kind, bytes) => addLog(kind, formatBytes(bytes));
+
+    function renderLog() {
+      const box = $('log');
+      const atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 24;
+      const rows = visibleEntries().slice(-400).map(entry => {
+        const row = document.createElement('div');
+        row.className = `row ${entry.kind}`;
+        row.textContent = lineText(entry);
+        return row;
+      });
+      if (!rows.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = 'Sin datos. Aparecen al conectar el aparato.';
+        rows.push(empty);
+      }
+      box.replaceChildren(...rows);
+      if (atEnd) box.scrollTop = box.scrollHeight;
+      $('logCount').textContent = `Enviado: ${logCounts.tx} · Recibido: ${logCounts.rx}`;
+    }
+
+    function clearLog() {
+      logEntries.length = 0;
+      logCounts.tx = 0;
+      logCounts.rx = 0;
+      renderLog();
+    }
+
+    async function copyLog() {
+      const text = visibleEntries().map(lineText).join('\n');
+      if (!text) { $('status').textContent = 'No hay nada que copiar.'; return; }
+      try {
+        await navigator.clipboard.writeText(text);
+        $('status').textContent = 'Registro copiado.';
+      } catch {
+        // Sin permiso para copiar solo: se deja el texto seleccionado para copiarlo con el menú.
+        const range = document.createRange();
+        range.selectNodeContents($('log'));
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+        $('status').textContent = 'No se pudo copiar solo: el texto está seleccionado, cópialo con el menú.';
+      }
+    }
+
     function say(message) { $('status').textContent = message; log(message); }
 
     function refresh() {
@@ -358,6 +453,7 @@
         say('Este navegador no permite Bluetooth. En el iPhone, abre esta página con Bluefy.');
         return;
       }
+      clearLog(); // cada conexión empieza con el registro vacío
       say('Elige el aparato en la lista…');
       const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [uuid('ffa0')] });
       device.addEventListener('gattserverdisconnected', () => {
@@ -368,6 +464,7 @@
         endFollow();
         resetSliders();
         refresh();
+        clearLog(); // al desconectar se borra
         say('Se perdió la conexión. Si sigue en marcha, apágalo con su botón.');
       });
       const server = await device.gatt.connect();
@@ -378,7 +475,7 @@
         const status = await service.getCharacteristic(uuid('ffa2'));
         status.addEventListener('characteristicvaluechanged', event => {
           const view = event.target.value;
-          log(`recibido ${hex(new Uint8Array(view.buffer, view.byteOffset, view.byteLength))}`);
+          logBytes('rx', new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
         });
         await status.startNotifications();
       } catch (error) {
@@ -386,7 +483,7 @@
       }
 
       controller = createController(async bytes => {
-        log(`enviado ${hex(bytes)}`);
+        if (controller) logBytes('tx', bytes); // tras perder la conexión no se apunta nada
         if (control.properties?.writeWithoutResponse && control.writeValueWithoutResponse) {
           await control.writeValueWithoutResponse(bytes);
         } else {
@@ -760,8 +857,23 @@
     $('stop').addEventListener('click', run(() => stopEverything('Todo parado.')));
     // Si se cambia de app o se bloquea la pantalla, se para.
     document.addEventListener('visibilitychange', run(async () => {
+      clearLog(); // al salir de la app el registro se borra (y, al volver, lo que se apuntara mientras tanto)
       if (document.hidden && controller) await stopEverything('Parado al salir de la página.');
     }));
+    window.addEventListener('pagehide', clearLog);
+    // Notas: se apuntan con la hora exacta, entre las líneas del aparato. Se borran con el resto del registro.
+    for (const chip of document.querySelectorAll('[data-note]')) chip.addEventListener('click', () => addLog('note', chip.dataset.note));
+    function addNote() {
+      const text = $('noteText').value.trim();
+      if (!text) return;
+      addLog('note', text);
+      $('noteText').value = '';
+    }
+    $('addNote').addEventListener('click', addNote);
+    $('noteText').addEventListener('keydown', event => { if (event.key === 'Enter') addNote(); });
+    $('copyLog').addEventListener('click', run(copyLog));
+    $('clearLog').addEventListener('click', clearLog);
+    $('onlyRx').addEventListener('change', renderLog);
 
     // Pestañas: se recuerda la última que se usó.
     const tabButtons = [...document.querySelectorAll('[role=tab]')];
@@ -769,6 +881,7 @@
     function showTab(name) {
       for (const tab of tabButtons) tab.setAttribute('aria-selected', String(tab.dataset.tab === name));
       for (const panel of panels) panel.hidden = panel.id !== `panel-${name}`;
+      if (name === 'log') renderLog();
       try { localStorage.setItem('tab', name); } catch { /* sin guardado */ }
     }
     for (const tab of tabButtons) tab.addEventListener('click', () => showTab(tab.dataset.tab));

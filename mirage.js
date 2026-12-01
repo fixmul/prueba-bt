@@ -280,6 +280,11 @@ export function videoSource(text) {
   return { kind: url.pathname.startsWith('/embed/') ? 'embed' : 'web', url: url.href };
 }
 
+// Bytes en hexadecimal separados por espacios, como se leen en el registro: A0 03 3C 00 00 00 AA.
+export function formatBytes(bytes) {
+  return [...bytes].map(b => b.toString(16).padStart(2, '0')).join(' ').toUpperCase();
+}
+
 // Seguir el vídeo: cuánto cambia la imagen entre dos fotogramas pequeños (RGBA).
 // Devuelve la media de la diferencia de brillo, de 0 a 255.
 export function frameDifference(a, b) {
