@@ -292,8 +292,8 @@
   <script type="module">
     import {
       buildSession, createController, createSmoother, customSession, formatBytes, frameDifference, motionLevel,
-      parseRhythm, presets, soundLevel, soundRms, surprise, videoSource,
-    } from './mirage.js?v=13';
+      parseRhythm, presets, soundEnvelope, soundLevel, soundRms, surprise, videoSource,
+    } from './mirage.js?v=14';
 
     const $ = id => document.getElementById(id);
     const uuid = short => `0000${short}-0000-1000-8000-00805f9b34fb`;
@@ -311,7 +311,7 @@
     let closeSound = null;
     let analysisTimer = null;
     let monitorTimer = null;
-    let monitorClose = null;
+    let followToken = 0;
     let monitorToken = 0;
     let surpriseText = null;
     let wakeLock = null;
@@ -416,6 +416,7 @@
     const localVideo = () => $('screen').querySelector('video[data-local]');
 
     function endFollow() {
+      followToken += 1; // lo que aún se estuviera preparando ya no arranca
       clearInterval(analysisTimer);
       analysisTimer = null;
       closeSound?.();
@@ -620,42 +621,63 @@
       };
     }
 
-    // Se mide el volumen del vídeo guardado o del micrófono. Nada se graba ni se envía.
-    let audioContext = null;
-    async function soundSampler(from, video) {
-      audioContext ??= new (window.AudioContext || window.webkitAudioContext)();
-      await audioContext.resume();
-      const analyser = audioContext.createAnalyser();
-      analyser.fftSize = 2048;
-      let close;
-      if (from === 'mic') {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error('este navegador no permite usar el micrófono');
-        // Sin filtros: quitan justo las diferencias de volumen que se quieren medir.
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-        });
-        const node = audioContext.createMediaStreamSource(stream);
-        node.connect(analyser); // sin salida: así no se oye a sí mismo
-        close = () => { node.disconnect(); stream.getTracks().forEach(track => track.stop()); };
-      } else {
-        if (!video.audioNode) {
-          video.audioNode = audioContext.createMediaElementSource(video);
-          video.audioNode.connect(audioContext.destination); // el vídeo sigue sonando
-        }
-        video.audioNode.connect(analyser);
-        close = () => video.audioNode.disconnect(analyser);
-      }
-      const bytes = new Uint8Array(analyser.fftSize);
+    // El sonido de un vídeo guardado se lee de su archivo, aparte: si se desviara el que se oye
+    // (Web Audio), el iPhone podría dejar el vídeo mudo.
+    async function readFileSound(file) {
+      if (file.size > 400e6) throw new Error('el vídeo es demasiado grande para leer su sonido');
+      const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      // Pocas muestras por segundo: para medir el volumen sobran y ocupan mucho menos.
+      const context = new Offline(1, 1, 8000);
+      const data = await file.arrayBuffer();
+      const audio = await context.decodeAudioData(data)
+        .catch(() => { throw new Error('no se puede leer el sonido de este vídeo'); });
+      return soundEnvelope(Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i)), audio.sampleRate);
+    }
+
+    function fileSound(video) {
+      video.envelope ??= readFileSound(video.sourceFile); // una sola lectura por vídeo
+      return video.envelope;
+    }
+
+    function soundMeter(read, close = () => {}) {
       const smooth = createSmoother();
       return {
         close,
         sample() {
-          analyser.getByteTimeDomainData(bytes);
-          const level = smooth(soundLevel(soundRms(bytes), Number($('soundSensitivity').value)));
+          const level = smooth(soundLevel(read(), Number($('soundSensitivity').value)));
           $('soundLevel').value = level;
           return level;
         },
       };
+    }
+
+    // Se mide el volumen del vídeo guardado o del micrófono. Nada se graba ni se envía.
+    async function soundSampler(from, video) {
+      if (from !== 'mic') {
+        const volumeAt = await fileSound(video);
+        return soundMeter(() => volumeAt(video.currentTime));
+      }
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('este navegador no permite usar el micrófono');
+      const context = new (window.AudioContext || window.webkitAudioContext)();
+      try {
+        await context.resume();
+        // Sin filtros: quitan justo las diferencias de volumen que se quieren medir.
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        });
+        const analyser = context.createAnalyser();
+        analyser.fftSize = 2048;
+        const node = context.createMediaStreamSource(stream);
+        node.connect(analyser); // sin salida: así no se oye a sí mismo
+        const bytes = new Uint8Array(analyser.fftSize);
+        return soundMeter(
+          () => { analyser.getByteTimeDomainData(bytes); return soundRms(bytes); },
+          () => { node.disconnect(); stream.getTracks().forEach(track => track.stop()); context.close().catch(() => {}); },
+        );
+      } catch (error) {
+        context.close().catch(() => {});
+        throw error;
+      }
     }
 
     // Con un vídeo guardado en marcha, los indicadores se mueven aunque el aparato no esté conectado:
@@ -664,8 +686,6 @@
       monitorToken += 1;
       clearInterval(monitorTimer);
       monitorTimer = null;
-      monitorClose?.();
-      monitorClose = null;
       $('level').value = 0;
       $('soundLevel').value = 0;
     }
@@ -676,24 +696,17 @@
       let image = null;
       try { image = imageSampler(video); image(); } catch { image = null; }
       let sound = null;
-      try {
-        // El sonido solo se mide si el navegador ya permite audio; si no, el vídeo quedaría mudo.
-        await audioContext?.resume();
-        if (audioContext?.state === 'running') sound = await soundSampler('video', video);
-      } catch { sound = null; }
-      if (token !== monitorToken || video.paused || following) { sound?.close(); return; }
-      monitorClose = sound?.close ?? null;
       monitorTimer = setInterval(() => {
         try { image?.(); sound?.sample(); } catch { stopMonitor(); }
       }, 120);
+      // Leer el sonido del archivo tarda un poco: el indicador de imagen no espera.
+      try {
+        const ready = await soundSampler('video', video);
+        if (token === monitorToken) sound = ready;
+      } catch (error) {
+        log(`Indicador de sonido: ${error.message}.`);
+      }
     }
-
-    // El navegador solo deja sonar el audio tras un toque: se prepara con el primero que haya.
-    function unlockAudio() {
-      audioContext ??= new (window.AudioContext || window.webkitAudioContext)();
-      audioContext.resume().catch(() => {});
-    }
-    for (const type of ['click', 'touchend']) document.addEventListener(type, unlockAudio, { passive: true });
 
     // kind 'image': sigue el movimiento. kind 'sound': sigue el sonido elegido en la lista.
     async function startFollow(kind) {
@@ -708,7 +721,9 @@
       following = true;
       followKind = kind;
       followUsesVideo = needsVideo;
+      const token = ++followToken;
       refresh();
+      if (source.startsWith('video')) say('Leyendo el sonido del vídeo…');
       let image = null;
       let sound = null;
       try {
@@ -718,6 +733,7 @@
         }
         if (source !== 'image') sound = await soundSampler(source === 'mic' ? 'mic' : 'video', video);
       } catch (error) {
+        if (token !== followToken) return;
         endFollow();
         refresh();
         const known = {
@@ -726,7 +742,7 @@
         };
         return say(known[error.name] ?? `No se pudo seguir: ${error.message}.`);
       }
-      if (!following) return sound?.close(); // se paró mientras se preparaba
+      if (token !== followToken) return sound?.close(); // se paró mientras se preparaba
       closeSound = sound?.close ?? null;
 
       let intensity = 0;
@@ -761,14 +777,15 @@
       refresh();
     }
 
-    function player(url, local = false) {
+    function player(url, file = null) {
       const video = document.createElement('video');
       video.src = url;
       video.controls = true;
       video.loop = true;
       video.playsInline = true; // sin esto el iPhone lo abre a pantalla completa
-      if (local) {
+      if (file) {
         video.dataset.local = '1';
+        video.sourceFile = file;
         video.addEventListener('play', () => { if (!following) startMonitor(video); });
         video.addEventListener('pause', stopMonitor);
       }
@@ -798,7 +815,7 @@
       const file = $('file').files[0];
       if (!file) return;
       const url = URL.createObjectURL(file);
-      showVideo(player(url, true), url);
+      showVideo(player(url, file), url);
     });
     $('openLink').addEventListener('click', () => {
       const source = videoSource($('link').value);

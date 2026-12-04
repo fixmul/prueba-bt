@@ -310,6 +310,25 @@ export function soundRms(bytes) {
   return Math.sqrt(total / bytes.length);
 }
 
+// Volumen de un audio ya descodificado, por tramos: devuelve el que corresponde a cada segundo.
+// Así se mide el sonido de un vídeo leyendo su archivo, sin tocar lo que se oye.
+export function soundEnvelope(channels, sampleRate, window = 0.05) {
+  const length = channels[0]?.length ?? 0;
+  const size = Math.max(1, Math.round(sampleRate * window));
+  const levels = new Float32Array(Math.ceil(length / size));
+  for (let slot = 0; slot < levels.length; slot += 1) {
+    const end = Math.min(length, (slot + 1) * size);
+    let total = 0;
+    for (let i = slot * size; i < end; i += 1) {
+      let mixed = 0;
+      for (const channel of channels) mixed += channel[i];
+      total += (mixed / channels.length) ** 2;
+    }
+    levels[slot] = Math.sqrt(total / (end - slot * size));
+  }
+  return seconds => levels[Math.max(0, Math.floor(seconds * sampleRate / size))] ?? 0;
+}
+
 // Pasa el volumen a un nivel de 0 a 1 en decibelios, que es como se oye. Más sensibilidad (1 a 10)
 // = llega al máximo con un sonido más bajo. Un tramo de 30 dB va de silencio a máximo.
 export function soundLevel(rms, sensitivity) {
