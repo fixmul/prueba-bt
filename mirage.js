@@ -63,6 +63,19 @@ export const sessions = {
       { name: 'Descenso', share: 0.05, rhythm: COOL },
     ],
   },
+  aguante: {
+    name: 'Aguante',
+    phases: [
+      { name: 'Calentamiento', share: 0.1, rhythm: WARM },
+      { name: 'Primera subida', share: 0.18, rhythm: presets.escalada },
+      { name: 'Primer respiro', share: 0.07, rhythm: WARM },
+      { name: 'Segunda subida', share: 0.18, rhythm: presets.extremo },
+      { name: 'Segundo respiro', share: 0.07, rhythm: WARM },
+      { name: 'Tercera subida', share: 0.2, rhythm: presets.relampago },
+      { name: 'Remate', share: 0.15, rhythm: presets.latido },
+      { name: 'Descenso', share: 0.05, rhythm: COOL },
+    ],
+  },
   intensa: {
     name: 'Intensa',
     phases: [
@@ -76,13 +89,67 @@ export const sessions = {
   },
 };
 
-// Pasos de una sesión de 5 o 10 minutos, con el comienzo y el final de cada fase en segundos.
-// Cuenta la parada de 0,3 s que hay entre pasos, para que la sesión dure lo pedido.
+// Topes de ritmos, sesiones y vídeo. El giro sale en 140; en Ajustes se puede subir hasta 255.
+export const DEFAULT_LIMITS = { speed: 140, vibration: 255, suction: 7 };
+
+// Mandos en directo sobre un paso: la intensidad (1 = como está escrito) escala giro y vibración,
+// la succión se puede fijar, y nada pasa de los topes.
+export function shapeStep(step, { intensity = 1, suction = null, limits = DEFAULT_LIMITS } = {}) {
+  const scale = (value, max) => Math.max(0, Math.min(max, Math.round(value * intensity)));
+  const result = { ...step };
+  if (step.kind === 'speed' && step.value > 0) result.value = Math.max(1, scale(step.value, limits.speed));
+  if (step.vibration !== null) result.vibration = scale(step.vibration, limits.vibration);
+  const wanted = suction ?? step.suction;
+  if (wanted !== null) result.suction = Math.min(limits.suction, wanted);
+  return result;
+}
+
+// Dibujo de un ritmo: en cada tramo, cuánto y cuán fuerte gira a cada lado (0 a 1).
+export function profile(steps, buckets) {
+  const bars = Array.from({ length: buckets }, () => ({ left: 0, right: 0 }));
+  const total = steps.reduce((sum, step) => sum + step.seconds, 0);
+  if (!total) return bars;
+  const width = total / buckets;
+  let start = 0;
+  let vibration = 100;
+  for (const step of steps) {
+    const end = start + step.seconds;
+    vibration = step.vibration ?? vibration;
+    if (step.kind !== 'pause') {
+      const turn = step.kind === 'speed' ? step.value / 140 : step.kind === 'right' ? 0.8 : 0.5;
+      const level = Math.min(1, (Math.min(1, turn) + Math.min(1, vibration / 180)) / 2);
+      const side = step.kind === 'right' ? 'right' : 'left';
+      for (let i = Math.floor(start / width); i < buckets && i * width < end; i += 1) {
+        const overlap = Math.min(end, (i + 1) * width) - Math.max(start, i * width);
+        if (overlap > 0) bars[i][side] = Math.min(1, bars[i][side] + level * overlap / width);
+      }
+    }
+    start = end;
+  }
+  return bars;
+}
+
+// El aparato para 0,3 s entre dos movimientos distintos (o entre dos modos), como hace «run».
+const restBefore = (previous, step) => (previous && previous.kind !== 'pause' && step.kind !== 'pause'
+  && (previous.kind !== step.kind || previous.kind === 'mode') ? 0.3 : 0);
+
+// En qué segundo empieza cada paso y cuánto dura la vuelta entera.
+export function timeline(steps) {
+  let time = 0;
+  const starts = steps.map((step, i) => {
+    const start = time + restBefore(steps[i - 1], step);
+    time = start + step.seconds;
+    return start;
+  });
+  return { starts, length: time };
+}
+
+// Pasos de una sesión de 3 a 60 minutos, con el comienzo y el final de cada fase en segundos.
+// Cuenta las paradas entre pasos, para que la sesión dure lo pedido.
 export function buildSession(key, minutes) {
   const session = sessions[key];
   if (!session) throw new Error(`No existe la sesión ${key}.`);
-  if (![5, 10].includes(minutes)) throw new Error('Las sesiones duran 5 o 10 minutos.');
-  const GAP = 0.3;
+  if (!Number.isInteger(minutes) || minutes < 3 || minutes > 60) throw new Error('Las sesiones duran de 3 a 60 minutos.');
   const budget = minutes * 60;
   const steps = [];
   const phases = [];
@@ -95,11 +162,12 @@ export function buildSession(key, minutes) {
     const start = time;
     for (let i = 0; ; i++) {
       const step = base[i % base.length];
-      const remaining = target - time;
-      if (remaining < 0.5 + GAP) break;
-      const seconds = Math.min(step.seconds, Math.floor((remaining - GAP) * 10) / 10);
+      const rest = restBefore(steps.at(-1), step);
+      const remaining = target - time - rest;
+      if (remaining < 0.5) break;
+      const seconds = Math.min(step.seconds, Math.floor(remaining * 10) / 10);
       steps.push({ ...step, seconds });
-      time += seconds + GAP;
+      time += rest + seconds;
     }
     phases.push({ name: phase.name, start, end: time });
   }
@@ -136,12 +204,12 @@ export function customSession(options, random = Math.random) {
   if (!(shape in shapes)) throw new Error(`No existe la forma ${shape}.`);
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 60) throw new Error('La sesión dura de 1 a 60 minutos.');
   if (!(changes in CHANGE_PERIODS)) throw new Error(`No entiendo los cambios de sentido «${changes}».`);
-  // Cada rango se recorta a lo que admite el aparato; el giro, al tope de 140 de este modelo.
+  // Cada rango se recorta a lo que admite el aparato; el giro, al tope elegido (140 si no se dice).
   const range = ([a, b], max) => {
     const [low, high] = [a, b].map(v => Math.min(max, Math.max(0, Math.round(v))));
     return [Math.min(low, high), Math.max(low, high)];
   };
-  const speed = range(options.speed, 140);
+  const speed = range(options.speed, Math.min(255, Math.max(0, options.maxSpeed ?? DEFAULT_LIMITS.speed)));
   const vibration = range(options.vibration, 255);
   const suction = range(options.suction, 7);
   const periods = CHANGE_PERIODS[changes];
@@ -213,6 +281,54 @@ export function parseRhythm(text) {
   }
   return steps.length ? { steps } : { error: 'Escribe al menos un paso, por ejemplo 100x3.' };
 }
+
+// De pasos a texto, para el editor de ritmos.
+export function formatRhythm(steps) {
+  const motion = {
+    pause: s => `pausa ${s.seconds}`,
+    right: s => `der x ${s.seconds}`,
+    speed: s => `${s.value}x${s.seconds}`,
+    mode: s => `m${s.value}x${s.seconds}`,
+  };
+  return steps.map(step => motion[step.kind](step)
+    + (step.vibration === null ? '' : ` v${step.vibration}`)
+    + (step.suction === null ? '' : ` s${step.suction}`)).join(', ');
+}
+
+// Mis ritmos y favoritos. Se guardan en el iPhone como texto; lo que esté estropeado se descarta.
+export function readLibrary(text) {
+  const empty = { favorites: [], mine: [] };
+  let data;
+  try { data = JSON.parse(text ?? 'null'); } catch { return empty; }
+  if (!data || typeof data !== 'object') return empty;
+  const list = value => (Array.isArray(value) ? value : []);
+  return {
+    favorites: list(data.favorites).filter(id => typeof id === 'string'),
+    mine: list(data.mine)
+      .filter(r => r && [r.id, r.name, r.text].every(v => typeof v === 'string') && !parseRhythm(r.text).error)
+      .map(({ id, name, text: steps }) => ({ id, name, text: steps })),
+  };
+}
+
+export function saveRhythm(library, name, text) {
+  const clean = name.trim().slice(0, 30);
+  if (!clean) throw new Error('Ponle un nombre al ritmo.');
+  const parsed = parseRhythm(text);
+  if (parsed.error) throw new Error(parsed.error);
+  const same = library.mine.find(r => r.name.toLowerCase() === clean.toLowerCase());
+  const saved = { id: same?.id ?? `mio-${Date.now().toString(36)}-${library.mine.length}`, name: clean, text };
+  return { ...library, mine: same ? library.mine.map(r => (r === same ? saved : r)) : [...library.mine, saved] };
+}
+
+export const removeRhythm = (library, id) => ({
+  favorites: library.favorites.filter(f => f !== id),
+  mine: library.mine.filter(r => r.id !== id),
+});
+
+export const toggleFavorite = (library, id) => ({
+  ...library,
+  favorites: library.favorites.includes(id) ? library.favorites.filter(f => f !== id) : [...library.favorites, id],
+});
 
 // Ocho pasos al azar: velocidades de 40 a 140 y alguna pausa suelta.
 export function surprise(random = Math.random) {
@@ -346,13 +462,15 @@ export function createSmoother(attack = 0.5, decay = 0.1) {
 }
 
 // Qué pedir al aparato según el nivel de movimiento. Mismos topes que los ritmos.
-export function followPlan(intensity) {
+export function followPlan(intensity, changes = 'normales') {
   const level = Math.min(1, Math.max(0, intensity));
+  const period = Math.max(0.8, 4 - 3.2 * level); // segundos hasta cambiar de sentido
+  const periods = { none: Infinity, lentos: period * 1.8, normales: period, rapidos: Math.max(0.5, period * 0.6) };
   return {
     speed: Math.round(40 + 100 * level),
     vibration: Math.round(40 + 140 * level),
     suction: level > 0.5 ? 2 : 1,
-    period: Math.max(0.8, 4 - 3.2 * level), // segundos hasta cambiar de sentido; nunca menos de 0,8
+    period: periods[changes] ?? period,
   };
 }
 
@@ -360,6 +478,9 @@ export function createController(write) {
   let queue = Promise.resolve();
   let generation = 0;
   let wake = () => {};
+  let current = null; // ritmo o seguimiento en marcha
+  // A mano: lo último pedido, lo que se está enviando y hacia dónde gira.
+  let manual = { wanted: null, sending: null, side: 'left', speed: 0, vibration: 0 };
 
   // Bluetooth no admite dos escrituras a la vez: se envían en fila.
   function send(bytes) {
@@ -378,6 +499,8 @@ export function createController(write) {
 
   function cancel() {
     generation += 1;
+    current = null;
+    manual = { wanted: null, sending: null, side: 'left', speed: 0, vibration: 0 };
     wake();
   }
 
@@ -385,16 +508,34 @@ export function createController(write) {
   function begin() {
     cancel();
     const mine = generation;
-    const cancelled = () => mine !== generation;
+    const task = { paused: false, changed: false, jumpTo: null };
+    current = task;
+    task.cancelled = () => mine !== generation;
     // Nada se envía después de PARAR: se comprueba justo antes de cada orden.
-    const order = bytes => (cancelled() ? Promise.resolve() : send(bytes));
-    const sleep = ms => new Promise(resolve => {
-      if (cancelled()) return resolve();
-      const timer = setTimeout(resolve, ms);
+    task.order = bytes => (task.cancelled() ? Promise.resolve() : send(bytes));
+    // Espera que se puede interrumpir (parar, pausar, tocar un mando).
+    task.sleep = ms => new Promise(resolve => {
+      if (task.cancelled()) return resolve();
+      const timer = Number.isFinite(ms) ? setTimeout(resolve, ms) : null;
       wake = () => { clearTimeout(timer); resolve(); };
     });
-    return { cancelled, order, sleep };
+    // Espera completa: las paradas antes de invertir el giro no se acortan.
+    task.rest = async ms => {
+      const end = Date.now() + ms;
+      do await task.sleep(Math.max(0, end - Date.now()));
+      while (!task.cancelled() && Date.now() < end);
+    };
+    // En pausa: lo para todo y espera. Devuelve si llegó a pausar.
+    task.hold = async () => {
+      if (!task.paused) return false;
+      await stopAll();
+      while (task.paused && !task.cancelled()) await task.sleep(Infinity);
+      return true;
+    };
+    return task;
   }
+
+  const touch = change => { if (current) { change(current); wake(); } };
 
   return {
     stop() {
@@ -402,24 +543,83 @@ export function createController(write) {
       return stopAll();
     },
 
-    setManual: (speed, vibration) => send(packets.speed(speed, vibration)),
+    // Mandos mientras algo está en marcha.
+    pause: () => touch(task => { task.paused = true; }),
+    resume: () => touch(task => { task.paused = false; }),
+    refresh: () => touch(task => { task.changed = true; }), // reenvía ya con los mandos nuevos
+    jump: index => touch(task => { task.jumpTo = index; }), // salta a ese paso de la vuelta
+    get paused() { return current?.paused ?? false; },
+
+    // A mano. Si llegan muchos cambios seguidos solo cuenta el último; al cambiar de lado para antes.
+    drive(wanted, { gap = 300 } = {}) {
+      const state = manual;
+      const mine = generation;
+      const order = bytes => (mine === generation ? send(bytes) : Promise.resolve());
+      state.wanted = wanted;
+      state.sending ??= (async () => {
+        try {
+          await null;
+          while (state.wanted && mine === generation) {
+            let next = state.wanted;
+            if (next.side !== state.side) {
+              if (state.side === 'right') await order(packets.modeStop());
+              else if (state.speed > 0) await order(packets.speed(0, state.vibration));
+              else await null;
+              if (state.side === 'right' || state.speed > 0) await new Promise(resolve => setTimeout(resolve, gap));
+              next = state.wanted; // pudo cambiar mientras paraba
+            }
+            state.wanted = null;
+            state.side = next.side;
+            state.vibration = next.vibration;
+            if (next.side === 'right') {
+              state.speed = 0;
+              // La vibración va antes: mandarla después podría parar el giro.
+              await order(packets.speed(0, next.vibration));
+              await order(packets.right());
+            } else {
+              state.speed = next.speed;
+              await order(packets.speed(next.speed, next.vibration));
+            }
+          }
+        } finally {
+          state.sending = null;
+        }
+      })();
+      return state.sending;
+    },
     setSuction: level => send(packets.suction(level)),
     setMode: mode => send(mode ? packets.mode(mode) : packets.modeStop()),
 
     // Sigue un nivel de movimiento (0 a 1, leído en cada vuelta) hasta que se llame a stop().
-    // A la izquierda ajusta velocidad y vibración; a la derecha, la vibración queda como estaba al cambiar.
-    async follow(read, { onTick = () => {}, tick = 250, gap = 300, unit = 1000 } = {}) {
-      const { cancelled, order, sleep } = begin();
+    // A la izquierda ajusta velocidad y vibración; a la derecha, la vibración solo cambia al tocar un mando.
+    async follow(read, { onTick = () => {}, shape = step => step, changes = 'normales', tick = 250, gap = 300, unit = 1000 } = {}) {
+      const task = begin();
+      const { cancelled, order } = task;
+      const nothing = { speed: -1, vibration: -1, suction: -1 };
       let direction = 'left';
-      let sent = { speed: -1, vibration: -1, suction: -1 };
+      let sent = { ...nothing };
 
+      const nextPlan = () => {
+        const base = followPlan(read(), typeof changes === 'function' ? changes() : changes);
+        const step = shape({ kind: 'speed', value: base.speed, vibration: base.vibration, suction: base.suction });
+        return { speed: step.value, vibration: step.vibration, suction: step.suction, period: base.period };
+      };
       const setSuction = async plan => {
         if (plan.suction === sent.suction) return;
         sent.suction = plan.suction;
         await order(packets.suction(plan.suction));
       };
-      const adjust = async plan => {
+      const adjust = async (plan, touched) => {
         await setSuction(plan);
+        if (direction === 'right') {
+          // A la derecha no se manda velocidad: lo devolvería a la izquierda. Si se toca un mando,
+          // se pone la vibración nueva y se vuelve a pedir el giro.
+          if (!touched || plan.vibration === sent.vibration) return;
+          sent.vibration = plan.vibration;
+          await order(packets.speed(0, plan.vibration));
+          await order(packets.right());
+          return;
+        }
         if (Math.abs(plan.speed - sent.speed) < 5 && Math.abs(plan.vibration - sent.vibration) < 8) return;
         sent = { ...sent, speed: plan.speed, vibration: plan.vibration };
         await order(packets.speed(plan.speed, plan.vibration));
@@ -427,8 +627,8 @@ export function createController(write) {
       const flip = async plan => {
         // Parar, esperar y arrancar al otro lado. Vibración y succión van antes que el giro.
         await order(direction === 'left' ? packets.speed(0, Math.max(sent.vibration, 0)) : packets.modeStop());
-        await sleep(gap);
-        if (cancelled()) return;
+        await task.rest(gap);
+        if (cancelled() || task.paused) return;
         await setSuction(plan);
         sent = { ...sent, vibration: plan.vibration };
         if (direction === 'left') {
@@ -447,15 +647,24 @@ export function createController(write) {
         await order(packets.modeStop());
         let lastFlip = Date.now();
         while (!cancelled()) {
-          const plan = followPlan(read());
+          if (await task.hold()) {
+            direction = 'left';
+            sent = { ...nothing };
+            lastFlip = Date.now();
+            continue;
+          }
+          const touched = task.changed; // un mando tocado desde la vuelta anterior
+          task.changed = false;
+          const plan = nextPlan();
           onTick(direction, plan);
-          if (Date.now() - lastFlip >= plan.period * unit) {
+          const due = plan.period === Infinity ? direction === 'right' : Date.now() - lastFlip >= plan.period * unit;
+          if (due) {
             await flip(plan);
             lastFlip = Date.now();
           } else {
-            await adjust(plan);
+            await adjust(plan, touched);
           }
-          await sleep(tick);
+          await task.sleep(tick);
         }
       } finally {
         if (!cancelled()) await stopAll();
@@ -463,38 +672,78 @@ export function createController(write) {
     },
 
     // Repite las vueltas hasta que se llame a stop(). Al acabar o fallar, para todo.
-    async run(nextRound, { vibration = 0, onStep = () => {}, gap = 300, unit = 1000 } = {}) {
-      const { cancelled, order, sleep } = begin();
+    // «shape» aplica los mandos en directo a cada paso antes de enviarlo.
+    async run(nextRound, { vibration = 0, onStep = () => {}, shape = step => step, gap = 300, unit = 1000 } = {}) {
+      const task = begin();
+      const { cancelled, order } = task;
 
       let active = 'pause';
+      const base = { vibration, suction: 0 }; // lo que dice el ritmo, sin mandos
+      const sent = { vibration, suction: 0 }; // lo que tiene puesto el aparato
+      // Envía un paso. «all» repite todo, aunque el paso no lo nombre (tras pausa o al tocar un mando).
+      const apply = async (step, all) => {
+        const wanted = shape({ ...step, vibration: step.vibration ?? base.vibration, suction: step.suction ?? base.suction });
+        // Antes de la orden de giro: enviar la vibración después podría pararlo.
+        if (all || step.suction !== null || wanted.suction !== sent.suction) {
+          sent.suction = wanted.suction;
+          await order(packets.suction(wanted.suction));
+        }
+        const changed = wanted.vibration !== sent.vibration;
+        sent.vibration = wanted.vibration;
+        if (step.kind !== 'speed' && (all || step.vibration !== null || changed)) await order(packets.speed(0, sent.vibration));
+        if (step.kind === 'speed') await order(packets.speed(wanted.value, sent.vibration));
+        if (step.kind === 'mode') await order(packets.mode(wanted.value));
+        if (step.kind === 'right') await order(packets.right());
+      };
+
       try {
         await order(packets.speed(0, vibration));
         await order(packets.modeStop());
         while (!cancelled()) {
           const steps = nextRound();
           if (!steps?.length) return;
-          for (const [index, step] of steps.entries()) {
+          for (let index = 0; index < steps.length; index += 1) {
             if (cancelled()) return;
+            const step = steps[index];
             // Entre velocidades, o repitiendo sentido, no para; en cualquier otro cambio, sí.
             const continues = active === step.kind && active !== 'mode';
             if (active !== 'pause' && !continues) {
-              await order(active === 'speed' ? packets.speed(0, vibration) : packets.modeStop());
-              if (step.kind !== 'pause') await sleep(gap);
+              await order(active === 'speed' ? packets.speed(0, sent.vibration) : packets.modeStop());
+              if (step.kind !== 'pause') await task.rest(gap);
             }
+            const resumed = await task.hold();
+            if (resumed) active = 'pause';
             if (cancelled()) return;
-            onStep(index + 1, steps.length, step);
+            if (task.jumpTo === null) {
+              onStep(index + 1, steps.length, step);
+              base.vibration = step.vibration ?? base.vibration;
+              base.suction = step.suction ?? base.suction;
+              task.changed = false;
+              await apply(step, resumed);
+              active = step.kind;
 
-            // Antes de la orden de giro: enviar la vibración después podría pararlo.
-            if (step.suction !== null) await order(packets.suction(step.suction));
-            if (step.vibration !== null) {
-              vibration = step.vibration;
-              if (step.kind !== 'speed') await order(packets.speed(0, vibration));
+              let left = step.seconds * unit;
+              let waited = false;
+              while (!cancelled() && task.jumpTo === null) {
+                if (await task.hold()) {
+                  task.changed = true;
+                } else if (task.changed) {
+                  task.changed = false;
+                  await apply(step, true);
+                } else if (waited && left <= 0) {
+                  break;
+                } else {
+                  const from = Date.now();
+                  await task.sleep(Math.max(0, left));
+                  left -= Date.now() - from;
+                  waited = true;
+                }
+              }
             }
-            if (step.kind === 'speed') await order(packets.speed(step.value, vibration));
-            if (step.kind === 'mode') await order(packets.mode(step.value));
-            if (step.kind === 'right') await order(packets.right());
-            active = step.kind;
-            await sleep(step.seconds * unit);
+            if (task.jumpTo !== null) {
+              index = Math.min(steps.length, Math.max(0, task.jumpTo)) - 1;
+              task.jumpTo = null;
+            }
           }
         }
       } finally {

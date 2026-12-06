@@ -7,906 +7,375 @@
   <style>
     :root {
       color-scheme: light dark;
-      --bg: #f3f3f7; --card: #ffffff; --field: #ececf2; --line: #dcdce4;
-      --text: #17171c; --muted: #62626e; --accent: #5b3df5; --on-accent: #ffffff; --danger: #c62828; --rx: #1a7f37;
+      --bg: #f7f1f6; --surface: #ffffff; --raised: #ede4eb; --line: #ddd0da;
+      --text: #24172a; --muted: #6f5b73; --strong: #2b1b31; --on-strong: #fbf4f9;
+      --left: #c2670c; --right: #1b6fb8; --stop: #c9223a; --good: #1d7a4a;
+      --round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #0e0e12; --card: #1a1a21; --field: #262630; --line: #2c2c36;
-        --text: #f2f2f6; --muted: #a3a3b0; --accent: #8c78ff; --on-accent: #0e0e12; --danger: #d33a3a; --rx: #5fd38a;
+        --bg: #1b131f; --surface: #28192e; --raised: #38263f; --line: #4a3452;
+        --text: #f6eef5; --muted: #bca8c0; --strong: #f6eef5; --on-strong: #24152a;
+        --left: #ffb060; --right: #74c2ff; --stop: #e5354c; --good: #66d39a;
       }
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 -apple-system, system-ui, sans-serif; }
-    .page { max-width: 480px; margin: 0 auto; padding: 0 16px 120px; }
     [hidden] { display: none !important; }
+    .page { max-width: 520px; margin: 0 auto; padding: 0 14px; }
 
-    #top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: calc(env(safe-area-inset-top) + 10px) 0 10px; }
-    .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    h1 { font-size: 22px; margin: 0; }
-    #status { margin: 6px 0 10px; font-size: 14px; font-weight: 500; min-height: 2.6em; }
+    header { display: flex; align-items: center; gap: 12px; padding: calc(env(safe-area-inset-top) + 10px) 0 6px; }
+    .who { flex: 1; min-width: 0; }
+    h1 { font: 700 22px/1.2 var(--round); margin: 0; }
+    #status { margin: 2px 0 0; font-size: 13px; color: var(--muted); min-height: 2.9em; }
+    h2 { font: 700 18px/1.3 var(--round); margin: 22px 0 8px; }
+    h2:first-child { margin-top: 8px; }
+    .hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
 
-    .tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 4px; background: var(--field); border-radius: 14px; }
-    .tabs button { margin: 0; padding: 0 2px; min-height: 40px; border: 0; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; border-radius: 10px; }
-    .tabs button[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
-
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-top: 12px; }
-    .card h2 { font-size: 16px; margin: 0 0 2px; }
-    .card small { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; }
-    .group { margin-top: 14px; font-size: 14px; font-weight: 600; }
-    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .pair label { color: var(--muted); }
-
-    button, select, textarea, input[type=url] {
-      font: inherit; width: 100%; color: var(--text); background: var(--field);
-      border: 1px solid var(--line); border-radius: 12px;
+    button, select, input[type=url], input[type=text], textarea {
+      font: inherit; color: var(--text); background: var(--raised); border: 1px solid transparent; border-radius: 12px;
     }
-    button, select, input[type=url] { min-height: 48px; margin-top: 8px; }
-    input[type=url] { padding: 0 12px; }
-    input[type=file] { font: inherit; width: 100%; margin-top: 8px; color: var(--muted); }
-    input[type=file]::file-selector-button {
-      font: inherit; font-weight: 600; margin-right: 10px; padding: 10px 14px; border: 0; border-radius: 10px;
-      background: var(--accent); color: var(--on-accent);
-    }
-    textarea { margin-top: 8px; padding: 10px; font: 15px/1.4 ui-monospace, monospace; }
-    button.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
-    #connect { width: auto; margin: 0; padding: 0 20px; min-height: 42px; }
-    button:disabled, select:disabled, textarea:disabled, input:disabled { opacity: .45; }
+    button { min-height: 46px; padding: 0 14px; font-weight: 600; cursor: pointer; }
+    select, input[type=url], input[type=text] { min-height: 46px; padding: 0 12px; width: 100%; min-width: 0; }
+    textarea { width: 100%; padding: 10px; font: 15px/1.4 ui-monospace, monospace; }
+    button.main { background: var(--strong); color: var(--on-strong); }
+    button.wide { width: 100%; margin-top: 10px; }
+    button.big { min-height: 58px; font: 700 18px var(--round); }
+    button.quiet { background: transparent; border-color: var(--line); }
+    button:disabled, select:disabled, input:disabled, textarea:disabled { opacity: .4; cursor: default; }
+    button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid var(--right); outline-offset: 2px; }
+    #connect { flex: none; }
 
-    label { display: flex; justify-content: space-between; margin-top: 10px; font-size: 14px; }
-    label span { font-variant-numeric: tabular-nums; font-weight: 600; }
-    input[type=range] { width: 100%; height: 36px; margin: 2px 0 0; accent-color: var(--accent); }
-    meter { width: 100%; height: 22px; }
+    .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+    .row > .grow { flex: 1; min-width: 0; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .block { background: var(--surface); border-radius: 16px; padding: 14px; margin-top: 10px; }
+    .block > :first-child { margin-top: 0; }
 
+    /* Fila de opciones: una elegida cada vez */
+    .choice { display: flex; gap: 4px; padding: 4px; background: var(--raised); border-radius: 14px; margin-top: 8px; }
+    .choice button { flex: 1; min-width: 0; min-height: 40px; padding: 0 4px; background: transparent; color: var(--muted); border-radius: 10px; font-size: 14px; }
+    .choice button[aria-pressed="true"] { background: var(--strong); color: var(--on-strong); }
+    .block .choice { background: var(--bg); }
+
+    label.slider { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; font-size: 14px; }
+    label.slider b { font-family: var(--round); font-variant-numeric: tabular-nums; }
+    input[type=range] { width: 100%; height: 38px; margin: 0; accent-color: var(--strong); }
+    label.check { display: flex; gap: 10px; align-items: center; margin-top: 14px; font-size: 14px; }
+    label.check input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--strong); }
+
+    /* Dibujo del movimiento: izquierda hacia arriba, derecha hacia abajo */
+    .strip { position: relative; height: 44px; margin-top: 8px; }
+    .strip svg { display: block; width: 100%; height: 100%; }
+    .strip .axis { fill: var(--line); }
+    .strip .l { fill: var(--left); }
+    .strip .r { fill: var(--right); }
+    .strip .head { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); border-radius: 2px; }
+    .key { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .key span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; background: var(--left); }
+    .key span + span::before { background: var(--right); }
+
+    /* Tarjetas de ritmos y sesiones */
+    .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .cards.one { grid-template-columns: 1fr; }
+    .card { background: var(--surface); border-radius: 16px; padding: 12px; border: 2px solid transparent; min-width: 0; }
+    .card.on { border-color: var(--strong); }
+    .card .title { display: flex; justify-content: space-between; align-items: flex-start; gap: 4px; }
+    .card h3 { font: 700 16px/1.3 var(--round); margin: 0; overflow-wrap: anywhere; }
+    .card p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+    .card .row { gap: 6px; }
+    .card .row button { min-height: 42px; padding: 0 8px; }
+    @media (max-width: 359px) { .cards { grid-template-columns: 1fr; } }
+    button.star { flex: none; min-height: 32px; width: 32px; padding: 0; margin: -4px -4px 0 0; background: transparent; color: var(--muted); font-size: 20px; line-height: 1; }
+    button.star[aria-pressed="true"] { color: var(--left); }
+    button.small { min-height: 42px; padding: 0 12px; font-size: 14px; }
+
+    /* Vídeo */
     #screen:empty { display: none; }
-    #screen video, #screen iframe { display: block; width: 100%; border: 0; border-radius: 12px; background: #000; margin-top: 8px; }
-    #screen video { max-height: 45vh; }
+    #screen video, #screen iframe { display: block; width: 100%; border: 0; border-radius: 16px; background: #000; }
+    #screen video { max-height: 38vh; }
     #screen iframe { aspect-ratio: 16 / 9; }
-    #screen iframe.web { aspect-ratio: auto; height: 55vh; }
+    #screen iframe.web { aspect-ratio: auto; height: 50vh; }
+    .picker { display: block; }
+    .picker input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .picker span { display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 12px; background: var(--raised); font-weight: 600; }
+    .empty .picker span { min-height: 120px; background: var(--surface); border: 2px dashed var(--line); font: 700 17px var(--round); }
+    #followBar { height: 14px; margin-top: 12px; background: var(--raised); border-radius: 8px; overflow: hidden; }
+    #level { height: 100%; width: 0; background: var(--left); transition: width .12s linear; }
 
+    /* Editor de ritmos */
+    .step { background: var(--surface); border-radius: 14px; padding: 10px; margin-top: 8px; }
+    .step .row { margin-top: 0; }
+    .step label.slider { margin-top: 6px; }
+    .step .row button { min-height: 40px; width: 42px; padding: 0; flex: none; }
+
+    /* Registro */
+    details.block > summary { font: 700 16px var(--round); cursor: pointer; min-height: 28px; }
     .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-    .chips button { margin-top: 0; min-height: 44px; font-weight: 600; }
-    .noterow { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
-    .noterow button { width: auto; padding: 0 16px; }
-    input[type=text] { font: inherit; width: 100%; min-height: 48px; margin-top: 8px; padding: 0 12px; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 12px; }
-    .check { justify-content: flex-start; gap: 10px; align-items: center; }
-    .check input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
-    .count { margin: 6px 0 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-    .logbox { margin-top: 8px; height: 50vh; overflow: auto; padding: 8px; background: var(--field); border: 1px solid var(--line); border-radius: 10px; font: 12px/1.55 ui-monospace, monospace; }
-    .logbox .row { white-space: pre-wrap; word-break: break-all; }
-    .logbox .tx { color: var(--muted); }
-    .logbox .rx { color: var(--rx); font-weight: 700; }
-    .logbox .note { color: var(--accent); font-weight: 700; }
-    .logbox .empty { color: var(--muted); font-family: inherit; }
+    #log { margin-top: 8px; height: 40vh; overflow: auto; padding: 8px; background: var(--bg); border-radius: 10px; font: 12px/1.55 ui-monospace, monospace; }
+    #log div { white-space: pre-wrap; word-break: break-all; }
+    #log .tx { color: var(--muted); }
+    #log .rx { color: var(--good); font-weight: 700; }
+    #log .note { font-weight: 700; }
 
-    #bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
-    #stop { background: var(--danger); color: #fff; font-weight: 700; border: 0; min-height: 58px; margin: 0 auto; display: block; max-width: 448px; }
+    /* Barra fija: lo que está en marcha, los mandos y las secciones */
+    #dock { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+    #dock > div, #dock > nav { max-width: 520px; margin: 0 auto; padding: 0 14px; }
+    #live { padding-top: 10px !important; }
+    #live .line { display: flex; justify-content: space-between; gap: 10px; font: 700 15px var(--round); }
+    #liveTitle { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    #liveTime { flex: none; font-variant-numeric: tabular-nums; }
+    #live .strip { height: 30px; margin-top: 4px; }
+    #live .row button { min-height: 40px; padding: 0 6px; font-size: 14px; }
+    .stepper { display: flex; align-items: center; gap: 2px; background: var(--raised); border-radius: 12px; padding: 2px; }
+    #dock .stepper button { background: transparent; min-height: 40px; width: 40px; padding: 0; font-size: 22px; }
+    .stepper output { min-width: 4.4em; text-align: center; font: 700 13px/1.2 var(--round); font-variant-numeric: tabular-nums; }
+    .controls { display: flex; gap: 8px; padding-top: 10px !important; align-items: stretch; }
+    #pause { flex: none; width: 84px; padding: 0; }
+    #stop { flex: 1; min-height: 52px; background: var(--stop); color: #fff; font: 800 17px var(--round); }
+    nav { display: grid; grid-template-columns: repeat(5, 1fr); padding-top: 6px !important; padding-bottom: 6px !important; }
+    nav button { background: transparent; color: var(--muted); min-height: 44px; padding: 0; font-size: 13px; }
+    nav button[aria-selected="true"] { color: var(--text); background: var(--raised); }
+    @media (prefers-reduced-motion: reduce) { #level { transition: none; } }
   </style>
 </head>
 <body>
   <div class="page">
-    <header id="top">
-      <div class="head">
+    <header>
+      <div class="who">
         <h1>Control</h1>
-        <button id="connect" class="primary">Conectar</button>
+        <p id="status" role="status">Sin conectar.</p>
       </div>
-      <p id="status">Sin conectar.</p>
-      <nav class="tabs" role="tablist" aria-label="Secciones">
-        <button role="tab" data-tab="session" aria-selected="true" aria-controls="panel-session">Sesión</button>
-        <button role="tab" data-tab="video" aria-selected="false" aria-controls="panel-video">Vídeo</button>
-        <button role="tab" data-tab="rhythm" aria-selected="false" aria-controls="panel-rhythm">Ritmo</button>
-        <button role="tab" data-tab="manual" aria-selected="false" aria-controls="panel-manual">A mano</button>
-        <button role="tab" data-tab="log" aria-selected="false" aria-controls="panel-log">Registro</button>
-      </nav>
+      <button id="connect" class="main">Conectar</button>
     </header>
 
-    <section id="panel-session" role="tabpanel">
-      <div class="card">
-        <h2>Sesiones preparadas</h2>
-        <small>Empiezan suaves, suben poco a poco y terminan solas.</small>
-        <select id="sessionKind" aria-label="Tipo de sesión">
-          <option value="progresiva">Progresiva</option>
-          <option value="olas">Olas</option>
-          <option value="intensa">Intensa</option>
-        </select>
-        <select id="sessionMinutes" aria-label="Duración">
-          <option value="10">10 minutos</option>
-          <option value="5">5 minutos</option>
-        </select>
-        <button id="startSession" class="primary" disabled>Empezar sesión</button>
-      </div>
-
-      <div class="card">
-        <h2>A tu medida</h2>
-        <small>Pones el mínimo y el máximo de cada cosa; la forma decide cómo se mueve entre los dos. Se guardan en este iPhone.</small>
-        <div class="pair">
-          <select id="customShape" aria-label="Forma">
-            <option value="gradual">Subida gradual</option>
-            <option value="olas">Olas</option>
-            <option value="triangulo">Sube y baja</option>
-            <option value="constante">Constante (el máximo)</option>
-            <option value="aleatoria">Aleatoria</option>
-          </select>
-          <select id="customMinutes" aria-label="Duración">
-            <option value="1">1 minuto</option>
-            <option value="2">2 minutos</option>
-            <option value="3">3 minutos</option>
-            <option value="5">5 minutos</option>
-            <option value="10" selected>10 minutos</option>
-            <option value="15">15 minutos</option>
-            <option value="20">20 minutos</option>
-            <option value="30">30 minutos</option>
-          </select>
-        </div>
-        <select id="customChanges" aria-label="Cambios de sentido">
-          <option value="none">Sin cambios de sentido (solo izquierda)</option>
-          <option value="lentos">Cambios de sentido lentos</option>
-          <option value="normales" selected>Cambios de sentido normales</option>
-          <option value="rapidos">Cambios de sentido rápidos</option>
-          <option value="muyrapidos">Cambios de sentido muy rápidos</option>
-        </select>
-
-        <div class="group">Giro (0–140)</div>
-        <div class="pair">
-          <div>
-            <label for="cMinSpeed">Mínimo <span id="cMinSpeedValue">30</span></label>
-            <input id="cMinSpeed" type="range" min="0" max="140" value="30">
+    <main>
+      <section id="panel-video" role="tabpanel">
+        <div id="videoBox" class="empty">
+          <div id="screen"></div>
+          <div class="row">
+            <label class="picker grow"><input id="file" type="file" accept="video/*"><span id="fileText">Elegir un vídeo del iPhone</span></label>
+            <button id="closeVideo" hidden>Quitar</button>
           </div>
-          <div>
-            <label for="cMaxSpeed">Máximo <span id="cMaxSpeedValue">120</span></label>
+          <div class="row">
+            <input id="link" class="grow" type="url" placeholder="o pega un enlace https" aria-label="Enlace de vídeo" autocapitalize="off" autocorrect="off" spellcheck="false">
+            <button id="openLink">Ver</button>
+          </div>
+        </div>
+
+        <h2>Que siga al vídeo</h2>
+        <div id="sources" class="choice" role="group" aria-label="A qué reacciona">
+          <button data-value="image">Imagen</button>
+          <button data-value="video">Sonido</button>
+          <button data-value="video-image">Los dos</button>
+          <button data-value="mic">Micrófono</button>
+        </div>
+        <p id="sourceHint" class="hint"></p>
+        <button id="follow" class="main wide big" disabled>Seguir</button>
+        <div id="followBar" aria-hidden="true"><div id="level"></div></div>
+
+        <div class="block">
+          <div id="imageBox">
+            <label class="slider" for="sensitivity">Sensibilidad de la imagen <b id="sensitivityValue">3</b></label>
+            <input id="sensitivity" type="range" min="1" max="10" value="3">
+          </div>
+          <div id="soundBox">
+            <label class="slider" for="soundSensitivity">Sensibilidad del sonido <b id="soundSensitivityValue">5</b></label>
+            <input id="soundSensitivity" type="range" min="1" max="10" value="5">
+          </div>
+          <p class="hint">Más alto reacciona a menos. Con un vídeo en marcha la barra se mueve aunque no haya aparato conectado.</p>
+          <p class="hint">Cambios de sentido mientras sigue</p>
+          <div id="followChanges" class="choice" role="group" aria-label="Cambios de sentido">
+            <button data-value="none">No</button>
+            <button data-value="lentos">Pocos</button>
+            <button data-value="normales">Normal</button>
+            <button data-value="rapidos">Muchos</button>
+          </div>
+          <label class="check"><input id="autoFollow" type="checkbox"> Empezar a seguir solo al darle al play</label>
+        </div>
+      </section>
+
+      <section id="panel-sessions" role="tabpanel" hidden>
+        <h2>Sesiones</h2>
+        <div id="minutes" class="choice" role="group" aria-label="Duración en minutos">
+          <button data-value="5">5 min</button>
+          <button data-value="10">10 min</button>
+          <button data-value="15">15 min</button>
+          <button data-value="20">20 min</button>
+          <button data-value="30">30 min</button>
+        </div>
+        <div class="key"><span>Gira a la izquierda</span><span>Gira a la derecha</span></div>
+        <div id="sessionCards" class="cards one" style="margin-top:10px"></div>
+
+        <h2>A tu medida</h2>
+        <div class="block">
+          <div class="two">
+            <select id="customShape" aria-label="Forma">
+              <option value="gradual">Subida gradual</option>
+              <option value="olas">Olas</option>
+              <option value="triangulo">Sube y baja</option>
+              <option value="constante">Constante</option>
+              <option value="aleatoria">Aleatoria</option>
+            </select>
+            <select id="customMinutes" aria-label="Duración">
+              <option value="1">1 minuto</option>
+              <option value="2">2 minutos</option>
+              <option value="3">3 minutos</option>
+              <option value="5">5 minutos</option>
+              <option value="10" selected>10 minutos</option>
+              <option value="15">15 minutos</option>
+              <option value="20">20 minutos</option>
+              <option value="30">30 minutos</option>
+              <option value="45">45 minutos</option>
+              <option value="60">60 minutos</option>
+            </select>
+          </div>
+          <div class="row">
+            <select id="customChanges" aria-label="Cambios de sentido">
+              <option value="none">Solo gira a la izquierda</option>
+              <option value="lentos">Cambios de sentido lentos</option>
+              <option value="normales" selected>Cambios de sentido normales</option>
+              <option value="rapidos">Cambios de sentido rápidos</option>
+              <option value="muyrapidos">Cambios de sentido muy rápidos</option>
+            </select>
+          </div>
+          <div class="two">
+            <label class="slider" for="cMinSpeed">Giro mínimo <b id="cMinSpeedValue"></b></label>
+            <label class="slider" for="cMaxSpeed">máximo <b id="cMaxSpeedValue"></b></label>
+            <input id="cMinSpeed" type="range" min="0" max="140" value="30">
             <input id="cMaxSpeed" type="range" min="0" max="140" value="120">
           </div>
-        </div>
-        <div class="group">Vibración (0–255)</div>
-        <div class="pair">
-          <div>
-            <label for="cMinVibration">Mínimo <span id="cMinVibrationValue">40</span></label>
+          <div class="two">
+            <label class="slider" for="cMinVibration">Vibración mínima <b id="cMinVibrationValue"></b></label>
+            <label class="slider" for="cMaxVibration">máxima <b id="cMaxVibrationValue"></b></label>
             <input id="cMinVibration" type="range" min="0" max="255" value="40">
-          </div>
-          <div>
-            <label for="cMaxVibration">Máximo <span id="cMaxVibrationValue">180</span></label>
             <input id="cMaxVibration" type="range" min="0" max="255" value="180">
           </div>
-        </div>
-        <div class="group">Succión (0–7)</div>
-        <div class="pair">
-          <div>
-            <label for="cMinSuction">Mínimo <span id="cMinSuctionValue">1</span></label>
+          <div class="two">
+            <label class="slider" for="cMinSuction">Succión mínima <b id="cMinSuctionValue"></b></label>
+            <label class="slider" for="cMaxSuction">máxima <b id="cMaxSuctionValue"></b></label>
             <input id="cMinSuction" type="range" min="0" max="7" value="1">
-          </div>
-          <div>
-            <label for="cMaxSuction">Máximo <span id="cMaxSuctionValue">2</span></label>
             <input id="cMaxSuction" type="range" min="0" max="7" value="2">
           </div>
+          <div id="customStrip" class="strip"></div>
+          <button id="startCustom" class="main wide">Empezar a tu medida</button>
         </div>
-        <small>El giro llega como máximo a 140, el tope de este modelo. A la derecha el aparato no deja elegir velocidad. Con giro máximo 0 solo hay vibración y succión.</small>
-        <button id="startCustom" class="primary" disabled>Empezar sesión a medida</button>
-      </div>
-    </section>
+      </section>
 
-    <section id="panel-video" role="tabpanel" hidden>
-      <div class="card">
-        <h2>Vídeo</h2>
-        <div id="screen"></div>
-        <input id="file" type="file" accept="video/*" aria-label="Elegir un vídeo del iPhone">
-        <input id="link" type="url" placeholder="o pega un enlace https" aria-label="Enlace de vídeo" autocapitalize="off" autocorrect="off" spellcheck="false">
-        <button id="openLink">Ver enlace</button>
-        <button id="closeVideo" hidden>Quitar vídeo</button>
-      </div>
+      <section id="panel-rhythms" role="tabpanel" hidden>
+        <div id="rhythmList">
+          <h2>Ritmos</h2>
+          <div class="key"><span>Gira a la izquierda</span><span>Gira a la derecha</span></div>
+          <div id="rhythmCards" class="cards" style="margin-top:10px"></div>
+          <button id="newRhythm" class="wide">Crear un ritmo mío</button>
+        </div>
 
-      <div class="card">
-        <h2>Seguir el movimiento</h2>
-        <small>Solo con vídeos guardados en el iPhone. Los indicadores se mueven al reproducir, aunque el aparato no esté conectado, para ajustar la sensibilidad antes.</small>
-        <label for="sensitivity">Sensibilidad <span id="sensitivityValue">3</span></label>
-        <input id="sensitivity" type="range" min="1" max="10" value="3">
-        <small>1 = hace falta mucho movimiento · 10 = reacciona a poco</small>
-        <label for="level">Movimiento detectado</label>
-        <meter id="level" min="0" max="1" value="0"></meter>
-        <button id="follow" class="primary" disabled>Seguir el vídeo</button>
-      </div>
+        <div id="editor" hidden>
+          <div class="row"><button id="back" class="quiet small">Volver</button><h2 class="grow" style="margin:0">Editar ritmo</h2></div>
+          <div id="editorStrip" class="strip"></div>
+          <div id="steps"></div>
+          <button id="addStep" class="wide">Añadir paso</button>
+          <div class="block">
+            <input id="rhythmName" type="text" placeholder="Nombre para guardarlo" aria-label="Nombre del ritmo" maxlength="30">
+            <div class="row"><button id="saveRhythm" class="grow">Guardar</button><button id="deleteRhythm" class="quiet" hidden>Borrar</button></div>
+            <button id="playEditor" class="main wide">Probar ritmo</button>
+            <p class="hint">Si lo cambias mientras suena, los cambios entran en la vuelta siguiente.</p>
+          </div>
+          <details class="block">
+            <summary>Escribirlo con texto</summary>
+            <textarea id="rhythm" rows="5" aria-label="Pasos del ritmo en texto" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+            <p class="hint">100x3, izq x 3, der x 3, m4x3, pausa 1. Opcional: v0 a v255 vibración, s0 a s7 succión.</p>
+            <p id="textError" class="hint" role="alert"></p>
+          </details>
+        </div>
+      </section>
 
-      <div class="card">
-        <h2>Seguir el sonido</h2>
-        <small>El aparato reacciona al volumen. El micrófono solo mide cuánto suena: no graba ni envía nada.</small>
-        <select id="soundSource" aria-label="De dónde viene el sonido">
-          <option value="video">Sonido del vídeo guardado</option>
-          <option value="video-image">Sonido y movimiento del vídeo guardado</option>
-          <option value="mic">Micrófono (sirve con vídeos de webs)</option>
-        </select>
-        <label for="soundSensitivity">Sensibilidad del sonido <span id="soundSensitivityValue">5</span></label>
-        <input id="soundSensitivity" type="range" min="1" max="10" value="5">
-        <small>1 = hace falta mucho volumen · 10 = reacciona a poco</small>
-        <label for="soundLevel">Volumen detectado</label>
-        <meter id="soundLevel" min="0" max="1" value="0"></meter>
-        <button id="followSound" class="primary" disabled>Seguir el sonido</button>
-      </div>
-    </section>
-
-    <section id="panel-rhythm" role="tabpanel" hidden>
-      <div class="card">
-        <h2>Ritmo</h2>
-        <small>Se repite hasta que lo detengas.</small>
-        <select id="preset" aria-label="Ritmo preparado">
-          <option value="demoledor">Demoledor</option>
-          <option value="extremo">Extremo</option>
-          <option value="relampago">Relámpago</option>
-          <option value="marea">Marea</option>
-          <option value="escalada">Escalada</option>
-          <option value="latido">Latido</option>
-          <option value="izquierdas">Más izquierda</option>
-          <option value="derechas">Más derecha</option>
-          <option value="montana">Montaña rusa</option>
-          <option value="olas">Olas</option>
-          <option value="golpes">Golpes</option>
-          <option value="sentidos">Sentidos</option>
-          <option value="sorpresa">Sorpresa</option>
-        </select>
-        <textarea id="rhythm" rows="6" aria-label="Pasos del ritmo" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
-        <small>100x3 · izq x 3 · der x 3 · m4x3 · pausa 1. Opcional: v0–255 vibración, s0–7 succión.</small>
-        <button id="start" class="primary" disabled>Iniciar ritmo (se repite)</button>
-      </div>
-    </section>
-
-    <section id="panel-manual" role="tabpanel" hidden>
-      <div class="card">
+      <section id="panel-manual" role="tabpanel" hidden>
         <h2>A mano</h2>
-        <label for="speed">Giro <span id="speedValue">0</span></label>
-        <input id="speed" type="range" min="0" max="255" value="0" disabled>
-        <label for="vibration">Vibración <span id="vibrationValue">0</span></label>
-        <input id="vibration" type="range" min="0" max="255" value="0" disabled>
-        <label for="suction">Succión <span id="suctionValue">0</span></label>
-        <input id="suction" type="range" min="0" max="7" value="0" disabled>
-        <label for="mode">Modo <span id="modeValue">0</span></label>
-        <input id="mode" type="range" min="0" max="7" value="0" disabled>
-      </div>
-    </section>
+        <p id="manualHint" class="hint"></p>
+        <div class="block">
+          <div id="side" class="choice" role="group" aria-label="Sentido del giro">
+            <button data-value="left">Gira a la izquierda</button>
+            <button data-value="right">Gira a la derecha</button>
+          </div>
+          <label class="slider" for="speed">Giro <b id="speedValue">0</b></label>
+          <input id="speed" type="range" min="0" max="255" value="0">
+          <label class="slider" for="vibration">Vibración <b id="vibrationValue">0</b></label>
+          <input id="vibration" type="range" min="0" max="255" value="0">
+          <p class="hint">Succión</p>
+          <div id="suction" class="choice" role="group" aria-label="Succión"></div>
+          <p class="hint">Modo del aparato (0 lo apaga)</p>
+          <div id="mode" class="choice" role="group" aria-label="Modo del aparato"></div>
+        </div>
+      </section>
 
-    <section id="panel-log" role="tabpanel" hidden>
-      <div class="card">
-        <h2>Registro</h2>
-        <small>Lo que se envía al aparato (→) y lo que el aparato contesta (←). Solo existe mientras la app está abierta y conectada: no se guarda ni se envía a ningún sitio, y se borra al desconectar o al salir.</small>
-        <div class="chips">
-          <button data-note="Botón giro">Botón giro</button>
-          <button data-note="Botón vibración">Botón vibración</button>
-          <button data-note="Botón succión">Botón succión</button>
-          <button data-note="Otro botón">Otro botón</button>
+      <section id="panel-settings" role="tabpanel" hidden>
+        <h2>Topes</h2>
+        <div class="block">
+          <label class="slider" for="limitSpeed">Giro como mucho <b id="limitSpeedValue"></b></label>
+          <input id="limitSpeed" type="range" min="40" max="255" step="5" value="140">
+          <label class="slider" for="limitVibration">Vibración como mucho <b id="limitVibrationValue"></b></label>
+          <input id="limitVibration" type="range" min="40" max="255" step="5" value="255">
+          <label class="slider" for="limitSuction">Succión como mucho <b id="limitSuctionValue"></b></label>
+          <input id="limitSuction" type="range" min="0" max="7" value="7">
+          <p class="hint">Valen para todo, también «A mano», salvo los modos del aparato, que llevan su propia fuerza. Los ritmos y sesiones preparados llegan a 140 de giro: para pasar de ahí sube este tope y luego la intensidad. Por encima de 140 no está probado en tu aparato, así que hazlo poco a poco y con él fuera del cuerpo.</p>
         </div>
-        <div class="noterow">
-          <input id="noteText" type="text" placeholder="Nota, por ejemplo: la pantalla marca 3" aria-label="Nota para el registro" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
-          <button id="addNote">Apuntar</button>
-        </div>
-        <small>Un toque en un botón apunta la hora exacta, para ver qué contesta el aparato justo después.</small>
-        <label class="check" for="onlyRx"><input id="onlyRx" type="checkbox"> Ocultar lo que se envía (dejar lo que contesta el aparato y mis notas)</label>
-        <p id="logCount" class="count">Enviado: 0 · Recibido: 0</p>
-        <div id="log" class="logbox" role="log" aria-live="off"></div>
-        <div class="pair">
-          <button id="copyLog">Copiar</button>
-          <button id="clearLog">Borrar</button>
-        </div>
-      </div>
-    </section>
+
+        <details id="logDetails" class="block">
+          <summary>Registro del aparato</summary>
+          <p class="hint">Lo que se envía (→) y lo que contesta (←). Solo existe mientras la app está abierta y conectada: no se guarda ni se envía a ningún sitio.</p>
+          <div class="chips">
+            <button data-note="Botón giro">Botón giro</button>
+            <button data-note="Botón vibración">Botón vibración</button>
+            <button data-note="Botón succión">Botón succión</button>
+            <button data-note="Otro botón">Otro botón</button>
+          </div>
+          <div class="row">
+            <input id="noteText" class="grow" type="text" placeholder="Nota" aria-label="Nota para el registro" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+            <button id="addNote">Apuntar</button>
+          </div>
+          <label class="check"><input id="onlyRx" type="checkbox"> Ocultar lo que se envía</label>
+          <p id="logCount" class="hint">Enviado: 0. Recibido: 0.</p>
+          <div id="log" role="log" aria-live="off"></div>
+          <div class="two" style="margin-top:8px"><button id="copyLog">Copiar</button><button id="clearLog">Borrar</button></div>
+        </details>
+        <p id="version" class="hint"></p>
+      </section>
+    </main>
   </div>
 
-  <div id="bar"><button id="stop" disabled>PARAR TODO</button></div>
+  <div id="dock">
+    <div id="live" hidden>
+      <div class="line"><span id="liveTitle"></span><span id="liveTime"></span></div>
+      <div id="liveStrip" class="strip"></div>
+      <div class="row">
+        <div class="stepper" role="group" aria-label="Succión en directo">
+          <button id="suctionLess" aria-label="Menos succión">−</button>
+          <output id="liveSuction"></output>
+          <button id="suctionMore" aria-label="Más succión">+</button>
+        </div>
+        <button id="calm" class="grow">Calma</button>
+        <button id="next" class="grow">Siguiente fase</button>
+      </div>
+    </div>
+    <div class="controls">
+      <button id="pause" hidden>Pausa</button>
+      <div id="power" class="stepper" role="group" aria-label="Intensidad en directo" hidden>
+        <button id="less" aria-label="Menos intensidad">−</button>
+        <output id="intensity"></output>
+        <button id="more" aria-label="Más intensidad">+</button>
+      </div>
+      <button id="stop" disabled>PARAR TODO</button>
+    </div>
+    <nav role="tablist" aria-label="Secciones">
+      <button role="tab" data-tab="video" aria-controls="panel-video">Vídeo</button>
+      <button role="tab" data-tab="sessions" aria-controls="panel-sessions">Sesiones</button>
+      <button role="tab" data-tab="rhythms" aria-controls="panel-rhythms">Ritmos</button>
+      <button role="tab" data-tab="manual" aria-controls="panel-manual">A mano</button>
+      <button role="tab" data-tab="settings" aria-controls="panel-settings">Ajustes</button>
+    </nav>
+  </div>
 
-  <script type="module">
-    import {
-      buildSession, createController, createSmoother, customSession, formatBytes, frameDifference, motionLevel,
-      parseRhythm, presets, soundEnvelope, soundLevel, soundRms, surprise, videoSource,
-    } from './mirage.js?v=14';
-
-    const $ = id => document.getElementById(id);
-    const uuid = short => `0000${short}-0000-1000-8000-00805f9b34fb`;
-    const hex = bytes => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-    const sliders = ['speed', 'vibration', 'suction', 'mode'];
-    let controller = null;
-    let running = false;
-    let sessionOn = false;
-    let sessionSource = null; // 'fixed' o 'custom'
-    const customIds = ['customShape', 'customMinutes', 'customChanges', 'cMinSpeed', 'cMaxSpeed', 'cMinVibration',
-      'cMaxVibration', 'cMinSuction', 'cMaxSuction'];
-    let following = false;
-    let followKind = null; // 'image' o 'sound'
-    let followUsesVideo = false;
-    let closeSound = null;
-    let analysisTimer = null;
-    let monitorTimer = null;
-    let followToken = 0;
-    let monitorToken = 0;
-    let surpriseText = null;
-    let wakeLock = null;
-
-    // Registro: vive solo en memoria. No se guarda en el iPhone ni se envía a ningún sitio.
-    const logEntries = [];
-    const logCounts = { tx: 0, rx: 0 };
-    const arrows = { tx: '→', rx: '←', info: '·', note: '✎' };
-    let logPending = false;
-    const stamp = date => `${date.toLocaleTimeString('es-ES', { hour12: false })}.${String(date.getMilliseconds()).padStart(3, '0')}`;
-    const lineText = entry => `${stamp(entry.time)} ${arrows[entry.kind]} ${entry.text}`;
-    const visibleEntries = () => logEntries.filter(entry => !$('onlyRx').checked || entry.kind !== 'tx');
-
-    function addLog(kind, text) {
-      logEntries.push({ time: new Date(), kind, text });
-      if (kind === 'tx' || kind === 'rx') logCounts[kind] += 1;
-      if (logEntries.length > 1000) {
-        // Los envíos son los que más abundan: se descartan antes que lo que contesta el aparato.
-        const index = logEntries.findIndex(entry => entry.kind === 'tx');
-        logEntries.splice(index === -1 ? 0 : index, 1);
-      }
-      if (!$('panel-log').hidden && !logPending) {
-        logPending = true;
-        setTimeout(() => { logPending = false; renderLog(); }, 50);
-      }
-    }
-    const log = message => addLog('info', message);
-    const logBytes = (kind, bytes) => addLog(kind, formatBytes(bytes));
-
-    function renderLog() {
-      const box = $('log');
-      const atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 24;
-      const rows = visibleEntries().slice(-400).map(entry => {
-        const row = document.createElement('div');
-        row.className = `row ${entry.kind}`;
-        row.textContent = lineText(entry);
-        return row;
-      });
-      if (!rows.length) {
-        const empty = document.createElement('div');
-        empty.className = 'empty';
-        empty.textContent = 'Sin datos. Aparecen al conectar el aparato.';
-        rows.push(empty);
-      }
-      box.replaceChildren(...rows);
-      if (atEnd) box.scrollTop = box.scrollHeight;
-      $('logCount').textContent = `Enviado: ${logCounts.tx} · Recibido: ${logCounts.rx}`;
-    }
-
-    function clearLog() {
-      logEntries.length = 0;
-      logCounts.tx = 0;
-      logCounts.rx = 0;
-      renderLog();
-    }
-
-    async function copyLog() {
-      const text = visibleEntries().map(lineText).join('\n');
-      if (!text) { $('status').textContent = 'No hay nada que copiar.'; return; }
-      try {
-        await navigator.clipboard.writeText(text);
-        $('status').textContent = 'Registro copiado.';
-      } catch {
-        // Sin permiso para copiar solo: se deja el texto seleccionado para copiarlo con el menú.
-        const range = document.createRange();
-        range.selectNodeContents($('log'));
-        getSelection().removeAllRanges();
-        getSelection().addRange(range);
-        $('status').textContent = 'No se pudo copiar solo: el texto está seleccionado, cópialo con el menú.';
-      }
-    }
-
-    function say(message) { $('status').textContent = message; log(message); }
-
-    function refresh() {
-      const connected = controller !== null;
-      const busy = running || following || sessionOn;
-      $('connect').disabled = busy;
-      $('start').disabled = !connected || following || sessionOn;
-      $('start').textContent = running ? 'Detener ritmo' : 'Iniciar ritmo (se repite)';
-      $('startSession').disabled = !connected || running || following || (sessionOn && sessionSource !== 'fixed');
-      $('startSession').textContent = sessionOn && sessionSource === 'fixed' ? 'Detener sesión' : 'Empezar sesión';
-      $('startCustom').disabled = !connected || running || following || (sessionOn && sessionSource !== 'custom');
-      $('startCustom').textContent = sessionOn && sessionSource === 'custom' ? 'Detener sesión' : 'Empezar sesión a medida';
-      $('sessionKind').disabled = busy;
-      $('sessionMinutes').disabled = busy;
-      for (const id of customIds) $(id).disabled = busy;
-      $('follow').disabled = !connected || running || sessionOn || (following ? followKind !== 'image' : !localVideo());
-      $('follow').textContent = following && followKind === 'image' ? 'Dejar de seguir' : 'Seguir el vídeo';
-      const needsVideo = $('soundSource').value !== 'mic';
-      $('followSound').disabled = !connected || running || sessionOn
-        || (following ? followKind !== 'sound' : needsVideo && !localVideo());
-      $('followSound').textContent = following && followKind === 'sound' ? 'Dejar de seguir' : 'Seguir el sonido';
-      $('soundSource').disabled = busy;
-      $('stop').disabled = !connected;
-      for (const id of sliders) $(id).disabled = !connected || busy;
-      $('preset').disabled = busy;
-      $('rhythm').disabled = busy;
-    }
-
-    // Solo un vídeo elegido en el iPhone se puede analizar; los de otras webs no.
-    const localVideo = () => $('screen').querySelector('video[data-local]');
-
-    function endFollow() {
-      followToken += 1; // lo que aún se estuviera preparando ya no arranca
-      clearInterval(analysisTimer);
-      analysisTimer = null;
-      closeSound?.();
-      closeSound = null;
-      following = false;
-      followUsesVideo = false;
-      $('level').value = 0;
-      $('soundLevel').value = 0;
-      // Si el vídeo sigue en marcha, los indicadores vuelven a moverse solos.
-      const video = localVideo();
-      if (video && !video.paused) startMonitor(video);
-    }
-
-    function resetSliders() {
-      for (const id of sliders) { $(id).value = 0; $(`${id}Value`).textContent = '0'; }
-    }
-
-    function fillPreset() {
-      surpriseText = $('preset').value === 'sorpresa' ? surprise() : null;
-      $('rhythm').value = surpriseText ?? presets[$('preset').value];
-    }
-
-    function run(action) {
-      return async () => {
-        try {
-          await action();
-        } catch (error) {
-          say(`Error: ${error.message}. Si sigue en marcha, apágalo con su botón.`);
-        }
-      };
-    }
-
-    async function connect() {
-      if (!navigator.bluetooth) {
-        say('Este navegador no permite Bluetooth. En el iPhone, abre esta página con Bluefy.');
-        return;
-      }
-      clearLog(); // cada conexión empieza con el registro vacío
-      say('Elige el aparato en la lista…');
-      const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [uuid('ffa0')] });
-      device.addEventListener('gattserverdisconnected', () => {
-        controller?.stop().catch(() => {});
-        controller = null;
-        running = false;
-        sessionOn = false;
-        endFollow();
-        resetSliders();
-        refresh();
-        clearLog(); // al desconectar se borra
-        say('Se perdió la conexión. Si sigue en marcha, apágalo con su botón.');
-      });
-      const server = await device.gatt.connect();
-      const service = await server.getPrimaryService(uuid('ffa0'));
-      const control = await service.getCharacteristic(uuid('ffa1'));
-
-      try {
-        const status = await service.getCharacteristic(uuid('ffa2'));
-        status.addEventListener('characteristicvaluechanged', event => {
-          const view = event.target.value;
-          logBytes('rx', new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
-        });
-        await status.startNotifications();
-      } catch (error) {
-        log(`Sin respuestas del aparato: ${error.message}`);
-      }
-
-      controller = createController(async bytes => {
-        if (controller) logBytes('tx', bytes); // tras perder la conexión no se apunta nada
-        if (control.properties?.writeWithoutResponse && control.writeValueWithoutResponse) {
-          await control.writeValueWithoutResponse(bytes);
-        } else {
-          await control.writeValue(bytes);
-        }
-      });
-      refresh();
-      say(`Conectado a ${device.name || 'el aparato'}.`);
-    }
-
-    async function stopEverything(message) {
-      const current = controller;
-      running = false;
-      sessionOn = false;
-      endFollow();
-      wakeLock?.release().catch(() => {});
-      wakeLock = null;
-      if (!current) return;
-      const stopping = current.stop();
-      resetSliders();
-      refresh();
-      await stopping;
-      say(message);
-    }
-
-    async function startRhythm() {
-      if (running) return stopEverything('Ritmo detenido.');
-      const parsed = parseRhythm($('rhythm').value);
-      if (parsed.error) return say(parsed.error);
-
-      let steps = parsed.steps;
-      let rounds = 0;
-      const nextRound = () => {
-        // Sorpresa sin retocar: pasos nuevos en cada vuelta.
-        if (rounds++ > 0 && surpriseText !== null && $('rhythm').value === surpriseText) {
-          surpriseText = surprise();
-          $('rhythm').value = surpriseText;
-          steps = parseRhythm(surpriseText).steps;
-        }
-        return steps;
-      };
-      const names = { pause: () => 'pausa', right: () => 'derecha', mode: v => `modo ${v}`, speed: v => `izquierda, velocidad ${v}` };
-
-      running = true;
-      refresh();
-      // Para que la pantalla no se apague, si el navegador lo permite.
-      try { wakeLock = await navigator.wakeLock?.request('screen') ?? null; } catch { wakeLock = null; }
-      if (!running) return;
-
-      const mine = controller;
-      try {
-        await mine.run(nextRound, {
-          vibration: Number($('vibration').value),
-          onStep: (number, total, step) => say(`Vuelta ${rounds} · paso ${number}/${total}: ${names[step.kind](step.value)}, ${step.seconds} s`),
-        });
-      } catch (error) {
-        running = false;
-        resetSliders();
-        refresh();
-        throw error;
-      }
-    }
-
-    // Una sesión es un ritmo largo que se ejecuta una sola vez y acaba parando todo.
-    const startSession = () => (sessionOn
-      ? stopEverything('Sesión detenida.')
-      : runSession(buildSession($('sessionKind').value, Number($('sessionMinutes').value)), 'fixed'));
-
-    function readCustom() {
-      const pair = (low, high) => [Number($(low).value), Number($(high).value)];
-      return {
-        shape: $('customShape').value,
-        minutes: Number($('customMinutes').value),
-        changes: $('customChanges').value,
-        speed: pair('cMinSpeed', 'cMaxSpeed'),
-        vibration: pair('cMinVibration', 'cMaxVibration'),
-        suction: pair('cMinSuction', 'cMaxSuction'),
-      };
-    }
-    const startCustom = () => (sessionOn ? stopEverything('Sesión detenida.') : runSession(customSession(readCustom()), 'custom'));
-
-    async function runSession({ steps, phases, total }, source) {
-      const starts = [];
-      let time = 0;
-      for (const step of steps) { starts.push(time); time += step.seconds + 0.3; }
-      const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-
-      sessionOn = true;
-      sessionSource = source;
-      refresh();
-      // Para que la pantalla no se apague, si el navegador lo permite.
-      try { wakeLock = await navigator.wakeLock?.request('screen') ?? null; } catch { wakeLock = null; }
-      if (!sessionOn) return;
-
-      let rounds = 0;
-      try {
-        await controller.run(() => (rounds++ === 0 ? steps : []), {
-          vibration: 0,
-          onStep: number => {
-            const elapsed = starts[number - 1];
-            const phase = phases.find(p => elapsed < p.end - 0.001) ?? phases.at(-1);
-            $('status').textContent = `Sesión · ${phase.name} · quedan ${clock(Math.max(0, Math.ceil(total - elapsed)))}`;
-          },
-        });
-      } catch (error) {
-        sessionOn = false;
-        resetSliders();
-        refresh();
-        throw error;
-      }
-      if (!sessionOn) return; // ya la paró otro botón
-      sessionOn = false;
-      wakeLock?.release().catch(() => {});
-      wakeLock = null;
-      resetSliders();
-      refresh();
-      say('Sesión terminada. Todo parado.');
-    }
-
-    // Se mira una versión diminuta de cada imagen y se mide cuánto cambia.
-    function imageSampler(video) {
-      const [width, height] = [32, 18];
-      const canvas = Object.assign(document.createElement('canvas'), { width, height });
-      const context = canvas.getContext('2d', { willReadFrequently: true });
-      const smooth = createSmoother();
-      let previous = null;
-      return () => {
-        context.drawImage(video, 0, 0, width, height);
-        const { data } = context.getImageData(0, 0, width, height);
-        const level = previous ? smooth(motionLevel(frameDifference(previous, data), Number($('sensitivity').value))) : 0;
-        previous = data;
-        $('level').value = level;
-        return level;
-      };
-    }
-
-    // El sonido de un vídeo guardado se lee de su archivo, aparte: si se desviara el que se oye
-    // (Web Audio), el iPhone podría dejar el vídeo mudo.
-    async function readFileSound(file) {
-      if (file.size > 400e6) throw new Error('el vídeo es demasiado grande para leer su sonido');
-      const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-      // Pocas muestras por segundo: para medir el volumen sobran y ocupan mucho menos.
-      const context = new Offline(1, 1, 8000);
-      const data = await file.arrayBuffer();
-      const audio = await context.decodeAudioData(data)
-        .catch(() => { throw new Error('no se puede leer el sonido de este vídeo'); });
-      return soundEnvelope(Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i)), audio.sampleRate);
-    }
-
-    function fileSound(video) {
-      video.envelope ??= readFileSound(video.sourceFile); // una sola lectura por vídeo
-      return video.envelope;
-    }
-
-    function soundMeter(read, close = () => {}) {
-      const smooth = createSmoother();
-      return {
-        close,
-        sample() {
-          const level = smooth(soundLevel(read(), Number($('soundSensitivity').value)));
-          $('soundLevel').value = level;
-          return level;
-        },
-      };
-    }
-
-    // Se mide el volumen del vídeo guardado o del micrófono. Nada se graba ni se envía.
-    async function soundSampler(from, video) {
-      if (from !== 'mic') {
-        const volumeAt = await fileSound(video);
-        return soundMeter(() => volumeAt(video.currentTime));
-      }
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error('este navegador no permite usar el micrófono');
-      const context = new (window.AudioContext || window.webkitAudioContext)();
-      try {
-        await context.resume();
-        // Sin filtros: quitan justo las diferencias de volumen que se quieren medir.
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-        });
-        const analyser = context.createAnalyser();
-        analyser.fftSize = 2048;
-        const node = context.createMediaStreamSource(stream);
-        node.connect(analyser); // sin salida: así no se oye a sí mismo
-        const bytes = new Uint8Array(analyser.fftSize);
-        return soundMeter(
-          () => { analyser.getByteTimeDomainData(bytes); return soundRms(bytes); },
-          () => { node.disconnect(); stream.getTracks().forEach(track => track.stop()); context.close().catch(() => {}); },
-        );
-      } catch (error) {
-        context.close().catch(() => {});
-        throw error;
-      }
-    }
-
-    // Con un vídeo guardado en marcha, los indicadores se mueven aunque el aparato no esté conectado:
-    // sirve para ajustar la sensibilidad antes de empezar. No se envía nada al aparato.
-    function stopMonitor() {
-      monitorToken += 1;
-      clearInterval(monitorTimer);
-      monitorTimer = null;
-      $('level').value = 0;
-      $('soundLevel').value = 0;
-    }
-
-    async function startMonitor(video) {
-      stopMonitor();
-      const token = monitorToken;
-      let image = null;
-      try { image = imageSampler(video); image(); } catch { image = null; }
-      let sound = null;
-      monitorTimer = setInterval(() => {
-        try { image?.(); sound?.sample(); } catch { stopMonitor(); }
-      }, 120);
-      // Leer el sonido del archivo tarda un poco: el indicador de imagen no espera.
-      try {
-        const ready = await soundSampler('video', video);
-        if (token === monitorToken) sound = ready;
-      } catch (error) {
-        log(`Indicador de sonido: ${error.message}.`);
-      }
-    }
-
-    // kind 'image': sigue el movimiento. kind 'sound': sigue el sonido elegido en la lista.
-    async function startFollow(kind) {
-      if (following) return stopEverything('Seguimiento detenido.');
-      const source = kind === 'sound' ? $('soundSource').value : 'image';
-      const needsVideo = source !== 'mic';
-      const video = localVideo();
-      if (needsVideo && !video) return say('Elige primero un vídeo guardado en el iPhone.');
-      if (needsVideo && video.paused) return say('Dale al play al vídeo y pulsa de nuevo.');
-
-      stopMonitor(); // el seguimiento mide por su cuenta
-      following = true;
-      followKind = kind;
-      followUsesVideo = needsVideo;
-      const token = ++followToken;
-      refresh();
-      if (source.startsWith('video')) say('Leyendo el sonido del vídeo…');
-      let image = null;
-      let sound = null;
-      try {
-        if (source === 'image' || source === 'video-image') {
-          image = imageSampler(video);
-          try { image(); } catch { throw new Error('este vídeo no permite analizar sus imágenes'); }
-        }
-        if (source !== 'image') sound = await soundSampler(source === 'mic' ? 'mic' : 'video', video);
-      } catch (error) {
-        if (token !== followToken) return;
-        endFollow();
-        refresh();
-        const known = {
-          NotAllowedError: 'No hay permiso para el micrófono. Actívalo para Bluefy en los ajustes del iPhone.',
-          NotFoundError: 'No se encuentra ningún micrófono.',
-        };
-        return say(known[error.name] ?? `No se pudo seguir: ${error.message}.`);
-      }
-      if (token !== followToken) return sound?.close(); // se paró mientras se preparaba
-      closeSound = sound?.close ?? null;
-
-      let intensity = 0;
-      analysisTimer = setInterval(() => {
-        try { intensity = Math.max(image?.() ?? 0, sound?.sample() ?? 0); } catch { run(() => stopEverything('No se pudo analizar el vídeo.'))(); }
-      }, 120);
-      const sides = { left: 'izquierda', right: 'derecha' };
-      const what = kind === 'sound' ? 'el sonido' : 'el vídeo';
-      try {
-        await controller.follow(() => intensity, {
-          onTick: (direction, plan) => {
-            $('status').textContent = `Siguiendo ${what} · ${sides[direction]} · giro ${plan.speed} · vibración ${plan.vibration} · succión ${plan.suction}`;
-          },
-        });
-      } catch (error) {
-        endFollow();
-        resetSliders();
-        refresh();
-        throw error;
-      }
-    }
-
-    let videoUrl = null; // dirección temporal del archivo elegido
-
-    function showVideo(element, fileUrl = null) {
-      stopMonitor();
-      if (following && followUsesVideo) run(() => stopEverything('Vídeo quitado: aparato parado.'))();
-      if (videoUrl) URL.revokeObjectURL(videoUrl);
-      videoUrl = fileUrl;
-      $('screen').replaceChildren(...(element ? [element] : []));
-      $('closeVideo').hidden = !element;
-      refresh();
-    }
-
-    function player(url, file = null) {
-      const video = document.createElement('video');
-      video.src = url;
-      video.controls = true;
-      video.loop = true;
-      video.playsInline = true; // sin esto el iPhone lo abre a pantalla completa
-      if (file) {
-        video.dataset.local = '1';
-        video.sourceFile = file;
-        video.addEventListener('play', () => { if (!following) startMonitor(video); });
-        video.addEventListener('pause', stopMonitor);
-      }
-      video.addEventListener('error', () => say('Ese vídeo no se puede reproducir aquí.'));
-      // Si se pausa el vídeo mientras el aparato lo sigue, se para.
-      video.addEventListener('pause', () => {
-        if (following && followUsesVideo) run(() => stopEverything('Vídeo en pausa: aparato parado.'))();
-      });
-      return video;
-    }
-
-    function frame({ kind, url }) {
-      const element = document.createElement('iframe');
-      element.title = 'Vídeo';
-      element.className = kind;
-      // La web de dentro no puede cambiar de página ni abrir ventanas: eso cortaría el ritmo.
-      element.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
-      element.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media';
-      // Los reproductores para insertar exigen saber desde qué sitio se incrustan (solo el
-      // dominio); a las demás webs no se les dice.
-      element.referrerPolicy = kind === 'web' ? 'no-referrer' : 'strict-origin-when-cross-origin';
-      element.src = url;
-      return element;
-    }
-
-    $('file').addEventListener('change', () => {
-      const file = $('file').files[0];
-      if (!file) return;
-      const url = URL.createObjectURL(file);
-      showVideo(player(url, file), url);
-    });
-    $('openLink').addEventListener('click', () => {
-      const source = videoSource($('link').value);
-      if (source.error) return say(source.error);
-      if (new URL(source.url).origin === location.origin) return say('Ese enlace es de esta misma página.');
-      showVideo(source.kind === 'file' ? player(source.url) : frame(source));
-      if (source.kind === 'web') log('Si sale en blanco, esa web no permite verse dentro de otra página.');
-    });
-    $('closeVideo').addEventListener('click', () => { showVideo(null); $('file').value = ''; });
-
-    function manual(id, action) {
-      $(id).addEventListener('input', () => { $(`${id}Value`).textContent = $(id).value; });
-      $(id).addEventListener('change', run(async () => { if (controller && !running && !following && !sessionOn) await action(); }));
-    }
-    const value = id => Number($(id).value);
-    manual('speed', () => controller.setManual(value('speed'), value('vibration')));
-    manual('vibration', () => controller.setManual(value('speed'), value('vibration')));
-    manual('suction', () => controller.setSuction(value('suction')));
-    manual('mode', () => controller.setMode(value('mode')));
-
-    $('connect').addEventListener('click', run(connect));
-    $('preset').addEventListener('change', fillPreset);
-    $('start').addEventListener('click', run(startRhythm));
-    $('startSession').addEventListener('click', run(startSession));
-    $('startCustom').addEventListener('click', run(startCustom));
-
-    // Los mínimos y máximos no se cruzan; los ajustes se guardan en el iPhone.
-    const sliderPairs = [['cMinSpeed', 'cMaxSpeed'], ['cMinVibration', 'cMaxVibration'], ['cMinSuction', 'cMaxSuction']];
-    const showCustom = () => { for (const id of sliderPairs.flat()) $(`${id}Value`).textContent = $(id).value; };
-    function saveCustom() {
-      try { localStorage.setItem('custom', JSON.stringify(Object.fromEntries(customIds.map(id => [id, $(id).value])))); } catch { /* sin guardado */ }
-    }
-    function loadCustom() {
-      try {
-        const saved = JSON.parse(localStorage.getItem('custom') ?? '{}');
-        for (const id of customIds) {
-          if (saved?.[id] === undefined) continue;
-          const before = $(id).value;
-          $(id).value = saved[id];
-          if ($(id).value === '') $(id).value = before; // una opción que ya no existe
-        }
-      } catch { /* sin guardado */ }
-      showCustom();
-    }
-    for (const [low, high] of sliderPairs) {
-      $(low).addEventListener('input', () => { if (+$(low).value > +$(high).value) $(high).value = $(low).value; showCustom(); });
-      $(high).addEventListener('input', () => { if (+$(high).value < +$(low).value) $(low).value = $(high).value; showCustom(); });
-    }
-    for (const id of customIds) $(id).addEventListener('change', saveCustom);
-    loadCustom();
-    $('follow').addEventListener('click', run(() => startFollow('image')));
-    $('followSound').addEventListener('click', run(() => startFollow('sound')));
-    $('soundSource').addEventListener('change', refresh);
-    $('sensitivity').addEventListener('input', () => { $('sensitivityValue').textContent = $('sensitivity').value; });
-    $('soundSensitivity').addEventListener('input', () => { $('soundSensitivityValue').textContent = $('soundSensitivity').value; });
-    $('stop').addEventListener('click', run(() => stopEverything('Todo parado.')));
-    // Si se cambia de app o se bloquea la pantalla, se para.
-    document.addEventListener('visibilitychange', run(async () => {
-      clearLog(); // al salir de la app el registro se borra (y, al volver, lo que se apuntara mientras tanto)
-      if (document.hidden && controller) await stopEverything('Parado al salir de la página.');
-    }));
-    window.addEventListener('pagehide', clearLog);
-    // Notas: se apuntan con la hora exacta, entre las líneas del aparato. Se borran con el resto del registro.
-    for (const chip of document.querySelectorAll('[data-note]')) chip.addEventListener('click', () => addLog('note', chip.dataset.note));
-    function addNote() {
-      const text = $('noteText').value.trim();
-      if (!text) return;
-      addLog('note', text);
-      $('noteText').value = '';
-    }
-    $('addNote').addEventListener('click', addNote);
-    $('noteText').addEventListener('keydown', event => { if (event.key === 'Enter') addNote(); });
-    $('copyLog').addEventListener('click', run(copyLog));
-    $('clearLog').addEventListener('click', clearLog);
-    $('onlyRx').addEventListener('change', renderLog);
-
-    // Pestañas: se recuerda la última que se usó.
-    const tabButtons = [...document.querySelectorAll('[role=tab]')];
-    const panels = [...document.querySelectorAll('[role=tabpanel]')];
-    function showTab(name) {
-      for (const tab of tabButtons) tab.setAttribute('aria-selected', String(tab.dataset.tab === name));
-      for (const panel of panels) panel.hidden = panel.id !== `panel-${name}`;
-      if (name === 'log') renderLog();
-      try { localStorage.setItem('tab', name); } catch { /* sin guardado */ }
-    }
-    for (const tab of tabButtons) tab.addEventListener('click', () => showTab(tab.dataset.tab));
-    let lastTab = null;
-    try { lastTab = localStorage.getItem('tab'); } catch { /* sin guardado */ }
-    showTab(tabButtons.some(tab => tab.dataset.tab === lastTab) ? lastTab : 'session');
-    fillPreset();
-    refresh();
-  </script>
+  <script type="module" src="./app.js?v=15"></script>
 </body>
 </html>
