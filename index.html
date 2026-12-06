@@ -190,7 +190,15 @@
             <button data-value="lentos">Pocos</button>
             <button data-value="normales">Normal</button>
             <button data-value="rapidos">Muchos</button>
+            <button data-value="compas">Compás</button>
           </div>
+          <p class="hint">Compás: el giro cambia de sentido con el vaivén de la imagen (arriba, izquierda; abajo, derecha). Sin imagen o sin vaivén, va por tiempo.</p>
+          <div id="aheadBox">
+            <label class="slider" for="ahead">Ir por delante <b id="aheadValue">0,6 s</b></label>
+            <input id="ahead" type="range" min="0" max="15" value="6">
+            <p class="hint">Mira el vídeo un poco antes de lo que ves, para que el aparato llegue a la vez que la escena. «No» lo quita.</p>
+          </div>
+          <label id="invertBox" class="check"><input id="invert" type="checkbox"> Al revés: arriba con la derecha</label>
           <label class="check"><input id="autoFollow" type="checkbox"> Empezar a seguir solo al darle al play</label>
         </div>
       </section>
@@ -376,6 +384,6 @@
     </nav>
   </div>
 
-  <script type="module" src="./app.js?v=15"></script>
+  <script type="module" src="./app.js?v=16"></script>
 </body>
 </html>

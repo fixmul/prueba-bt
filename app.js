@@ -1,9 +1,9 @@
 // La pantalla. Todo lo que no necesita la pantalla está en mirage.js, con sus pruebas.
 import {
-  buildSession, createController, createSmoother, customSession, DEFAULT_LIMITS, formatBytes, formatRhythm,
-  frameDifference, motionLevel, parseRhythm, presets, profile, readLibrary, removeRhythm, saveRhythm, sessions,
+  buildSession, createController, createDirection, createImageReader, createSmoother, customSession, DEFAULT_LIMITS,
+  formatBytes, formatRhythm, FRAME, parseRhythm, presets, profile, readLibrary, removeRhythm, saveRhythm, sessions,
   shapeStep, soundEnvelope, soundLevel, soundRms, surprise, timeline, toggleFavorite, videoSource,
-} from './mirage.js?v=15';
+} from './mirage.js?v=16';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -27,13 +27,16 @@ function loadObject(key) {
 }
 
 const settings = {
-  source: 'video-image', imageSensitivity: 3, soundSensitivity: 5, changes: 'normales', autoFollow: false, minutes: 10,
-  limits: { ...DEFAULT_LIMITS },
+  version: 2, source: 'video-image', imageSensitivity: 3, soundSensitivity: 5, changes: 'compas', autoFollow: false,
+  minutes: 10, lead: 0.6, invert: false, limits: { ...DEFAULT_LIMITS },
 };
 {
   const saved = loadObject('settings');
   for (const key of ['source', 'changes']) if (typeof saved[key] === 'string') settings[key] = saved[key];
-  for (const key of ['imageSensitivity', 'soundSensitivity', 'minutes']) if (Number.isFinite(saved[key])) settings[key] = saved[key];
+  // Lo guardado antes de «Compás» con «Normal» pasa a Compás una vez; si luego se elige otra cosa, se respeta.
+  if (saved.version !== 2 && saved.changes === 'normales') settings.changes = 'compas';
+  for (const key of ['imageSensitivity', 'soundSensitivity', 'minutes', 'lead']) if (Number.isFinite(saved[key])) settings[key] = saved[key];
+  settings.invert = saved.invert === true;
   settings.autoFollow = saved.autoFollow === true;
   for (const key of Object.keys(DEFAULT_LIMITS)) if (Number.isFinite(saved.limits?.[key])) settings.limits[key] = saved.limits[key];
 }
@@ -381,18 +384,76 @@ const source = () => (remoteVideo() ? 'mic' : settings.source);
 const wantsImage = from => from === 'image' || from === 'video-image';
 const wantsSound = from => from !== 'image';
 
-function imageSampler(video) {
-  const [width, height] = [32, 18];
-  const canvas = el('canvas', { width, height });
-  const context = canvas.getContext('2d', { willReadFrequently: true });
-  const smooth = createSmoother();
-  let previous = null;
-  return () => {
-    context.drawImage(video, 0, 0, width, height);
-    const { data } = context.getImageData(0, 0, width, height);
-    const level = previous ? smooth(motionLevel(frameDifference(previous, data), settings.imageSensitivity)) : 0;
-    previous = data;
-    return level;
+const frameCanvas = ([width, height]) => ({
+  width, height, context: el('canvas', { width, height }).getContext('2d', { willReadFrequently: true }),
+});
+
+// Mira las imágenes del vídeo que dé «pick()» (el que se ve, o su copia adelantada): cuánto se mueve la
+// imagen (sample) y hacia dónde (vertical, tras cada sample).
+function imageSampler(pick) {
+  const small = frameCanvas(FRAME.small);
+  const large = frameCanvas(FRAME.large);
+  const reader = createImageReader(() => settings.imageSensitivity);
+  const grab = (frame, video) => {
+    frame.context.drawImage(video, 0, 0, frame.width, frame.height);
+    return frame.context.getImageData(0, 0, frame.width, frame.height).data;
+  };
+  let from = null;
+  let level = 0;
+  const sampler = {
+    vertical: 0,
+    sample() {
+      const video = pick();
+      if (video !== from) { reader.reset(); from = video; } // otra imagen de origen: no se compara con la anterior
+      if (video.seeking || video.readyState < 2) { sampler.vertical = 0; return level; } // imagen parada: sin sentido
+      const read = reader.read(grab(small, video), grab(large, video));
+      sampler.vertical = read.vertical;
+      level = read.level;
+      return level;
+    },
+  };
+  return sampler;
+}
+
+// Una copia del vídeo, sin sonido y unas décimas por delante: así se mira lo que está a punto de verse,
+// y el aparato llega a la vez que la escena. Si no arranca, se sigue con el vídeo que se ve.
+// Hay que crearla y arrancarla (start) al pulsar Seguir: el navegador no deja arrancar vídeos por su cuenta.
+function aheadVideo(main) {
+  const copy = el('video', { src: main.currentSrc || main.src, muted: true, playsInline: true, preload: 'auto', loop: true });
+  copy.muted = true;
+  copy.setAttribute('aria-hidden', 'true');
+  copy.tabIndex = -1;
+  Object.assign(copy.style, { position: 'fixed', left: '0', top: '0', width: '4px', height: '4px', opacity: '0.01', pointerEvents: 'none' });
+  document.body.append(copy);
+  let starting = false;
+  let blocked = false; // el navegador no ha dejado arrancarlo
+  const start = () => {
+    if (starting || blocked) return;
+    starting = true;
+    copy.play().then(() => { starting = false; }, error => {
+      starting = false;
+      if (error?.name !== 'NotAllowedError') return; // parado a propósito: se puede volver a arrancar
+      blocked = true;
+      log('No se pudo adelantar el vídeo: se sigue con el que se ve.');
+    });
+  };
+  return {
+    start,
+    sync() {
+      const wanted = settings.lead;
+      if (!wanted || main.paused) { if (!copy.paused) copy.pause(); return; }
+      if (!Number.isFinite(main.duration) || main.duration <= 0) return;
+      if (copy.paused) start();
+      if (copy.seeking) return; // una búsqueda nueva anularía la anterior y nunca llegaría
+      const length = main.duration;
+      const target = (main.currentTime + wanted) % length; // el vídeo se repite: tras el final viene el principio
+      let drift = copy.currentTime - target;
+      if (drift > length / 2) drift -= length; else if (drift < -length / 2) drift += length;
+      if (Math.abs(drift) > 0.5) copy.currentTime = target;
+      else copy.playbackRate = main.playbackRate * (Math.abs(drift) < 0.1 ? 1 : drift > 0 ? 0.9 : 1.1); // ajuste suave
+    },
+    pick: () => (settings.lead > 0 && !blocked && !copy.paused && !copy.seeking && copy.readyState >= 2 ? copy : main),
+    close() { copy.pause(); copy.removeAttribute('src'); copy.load(); copy.remove(); },
   };
 }
 
@@ -415,11 +476,11 @@ function soundMeter(read, close = () => {}) {
 }
 
 // Se mide el volumen del vídeo guardado o del micrófono. Nada se graba ni se envía.
-async function soundSampler(from, video) {
+async function soundSampler(from, video, ahead = () => 0) {
   if (from !== 'mic') {
     video.envelope ??= readFileSound(video.sourceFile); // una sola lectura por vídeo
     const volumeAt = await video.envelope;
-    return soundMeter(() => volumeAt(video.currentTime));
+    return soundMeter(() => volumeAt(video.currentTime + ahead())); // el sonido ya está leído entero: se mira por delante
   }
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('este navegador no permite usar el micrófono');
   const context = new (window.AudioContext || window.webkitAudioContext)();
@@ -465,10 +526,10 @@ async function startMonitor(video) {
   let image = null;
   let sound = null;
   if (wantsImage(from)) {
-    try { image = imageSampler(video); image(); } catch { image = null; }
+    try { image = imageSampler(() => video); image.sample(); } catch { image = null; }
   }
   monitorTimer = setInterval(() => {
-    try { showLevel(Math.max(image?.() ?? 0, sound?.sample() ?? 0)); } catch { stopMonitor(); }
+    try { showLevel(Math.max(image?.sample() ?? 0, sound?.sample() ?? 0)); } catch { stopMonitor(); }
   }, 120);
   if (!wantsSound(from)) return;
   try {
@@ -490,57 +551,77 @@ async function startFollow() {
   if (usesVideo && video.paused) return say('Dale al play al vídeo y pulsa de nuevo.');
 
   let samplers = [];
+  // La copia adelantada del vídeo, si se usa. Se crea ya, dentro del toque en Seguir.
+  let ahead = null;
+  if (usesVideo && wantsImage(from) && settings.lead > 0) { ahead = aheadVideo(video); ahead.start(); }
   const follow = {
     type: 'follow', title: FOLLOW_TITLES[from], usesVideo, history: Array.from({ length: 96 }, () => ({ left: 0, right: 0 })),
-    close: () => samplers.forEach(s => s.close?.()),
+    close: () => { samplers.forEach(s => s.close?.()); ahead?.close(); },
   };
-  await startActivity(follow, async (device_, current) => {
-    status(usesVideo && wantsSound(from) ? 'Leyendo el sonido del vídeo…' : 'Preparando…');
-    try {
-      if (wantsImage(from)) {
-        const image = imageSampler(video);
-        try { image(); } catch { throw new Error('este vídeo no permite analizar sus imágenes'); }
-        samplers.push({ sample: image });
-      }
-      if (wantsSound(from)) {
-        try {
-          samplers.push(await soundSampler(from === 'mic' ? 'mic' : 'video', video));
-        } catch (error) {
-          if (from !== 'video-image') throw error;
-          log(`Se sigue solo la imagen: ${error.message}.`);
+  try {
+    await startActivity(follow, async (device_, current) => {
+      status(usesVideo && wantsSound(from) ? 'Leyendo el sonido del vídeo…' : 'Preparando…');
+      try {
+        if (wantsImage(from)) {
+          const image = imageSampler(() => ahead?.pick() ?? video);
+          try { image.sample(); } catch { throw new Error('este vídeo no permite analizar sus imágenes'); }
+          samplers.push(image);
         }
+        if (wantsSound(from)) {
+          try {
+            samplers.push(await soundSampler(from === 'mic' ? 'mic' : 'video', video, () => Math.min(settings.lead, 0.3)));
+          } catch (error) {
+            if (from !== 'video-image') throw error;
+            log(`Se sigue solo la imagen: ${error.message}.`);
+          }
+        }
+      } catch (error) {
+        const known = {
+          NotAllowedError: 'No hay permiso para el micrófono. Actívalo para Bluefy en los ajustes del iPhone.',
+          NotFoundError: 'No se encuentra ningún micrófono.',
+        };
+        current.done = known[error.name] ?? `No se pudo seguir: ${error.message}.`;
+        return;
       }
-    } catch (error) {
-      const known = {
-        NotAllowedError: 'No hay permiso para el micrófono. Actívalo para Bluefy en los ajustes del iPhone.',
-        NotFoundError: 'No se encuentra ningún micrófono.',
-      };
-      current.done = known[error.name] ?? `No se pudo seguir: ${error.message}.`;
-      return;
-    }
-    if (activity !== current) return follow.close(); // se paró mientras se preparaba
-    status(`${current.title}.`);
+      if (activity !== current) return follow.close(); // se paró mientras se preparaba
+      status(`${current.title}.`);
 
-    let intensity = 0;
-    const analysis = setInterval(() => {
-      try { intensity = Math.max(0, ...samplers.map(s => s.sample())); showLevel(intensity); } catch { run(() => stopEverything('No se pudo analizar el vídeo.'))(); }
-    }, 120);
-    current.close = () => { clearInterval(analysis); samplers.forEach(s => s.close?.()); };
-    if (usesVideo && video.paused) setPaused(true);
-    const running = device_.follow(() => intensity, {
-      shape,
-      changes: () => settings.changes,
-      onTick: (direction, plan) => {
-        current.suction = plan.suction;
-        const level = Math.min(1, (plan.speed / 140 + plan.vibration / 180) / 2);
-        current.history.push({ left: direction === 'left' ? level : 0, right: direction === 'right' ? level : 0 });
-        current.history.shift();
-        drawLiveStrip();
-      },
+      // Lo último que se ha visto: cuánto se mueve, hacia dónde va (arriba o abajo) y cada cuánto cambia.
+      let seen = { level: 0, wants: null, period: null };
+      const direction = createDirection();
+      const analysis = setInterval(() => {
+        try {
+          if (!ahead && settings.lead > 0 && wantsImage(from) && usesVideo) ahead = aheadVideo(video);
+          ahead?.sync();
+          const level = Math.max(0, ...samplers.map(s => s.sample()));
+          const image = samplers.find(s => 'vertical' in s);
+          const { side, period } = image ? direction(image.vertical, Date.now(), level) : { side: null, period: null };
+          // Arriba va con la izquierda y abajo con la derecha, salvo que se haya cambiado en los ajustes.
+          const wants = side === null ? null : (side === 'up') === !settings.invert ? 'left' : 'right';
+          seen = { level, wants, period };
+          showLevel(level);
+        } catch { run(() => stopEverything('No se pudo analizar el vídeo.'))(); }
+      }, 120);
+      current.close = () => { clearInterval(analysis); samplers.forEach(s => s.close?.()); ahead?.close(); };
+      if (usesVideo && video.paused) setPaused(true);
+      const running = device_.follow(() => seen, {
+        shape,
+        tick: 120, // con «Compás» el cambio de sentido se decide cada vez que se mira la imagen
+        changes: () => settings.changes,
+        onTick: (direction, plan) => {
+          current.suction = plan.suction;
+          const level = Math.min(1, (plan.speed / 140 + plan.vibration / 180) / 2);
+          current.history.push({ left: direction === 'left' ? level : 0, right: direction === 'right' ? level : 0 });
+          current.history.shift();
+          drawLiveStrip();
+        },
+      });
+      if (current.paused) device_.pause();
+      await running;
     });
-    if (current.paused) device_.pause();
-    await running;
-  });
+  } finally {
+    if (activity !== follow) ahead?.close(); // si no llegó a arrancar (o ya acabó), no queda la copia
+  }
 }
 
 // ───── Vídeo ─────
@@ -871,6 +952,8 @@ function refresh() {
     : from === 'mic' ? 'El micrófono solo mide cuánto suena: no graba ni envía nada.'
       : video ? '' : 'Elige un vídeo del iPhone para usar esta opción.';
   $('imageBox').hidden = !wantsImage(from);
+  $('aheadBox').hidden = from === 'mic';
+  $('invertBox').hidden = !wantsImage(from);
   $('soundBox').hidden = !wantsSound(from);
   const following = activity?.type === 'follow';
   $('follow').textContent = following ? 'Dejar de seguir' : 'Seguir';
@@ -968,6 +1051,16 @@ choice('sources', value => {
   if (video && !video.paused && !activity) startMonitor(video); else stopMonitor();
 });
 choice('followChanges', value => { settings.changes = value; saveSettings(); press('followChanges', value); });
+const aheadText = tenths => (tenths ? `${(tenths / 10).toFixed(1).replace('.', ',')} s` : 'No');
+$('ahead').value = Math.round(settings.lead * 10);
+$('aheadValue').textContent = aheadText(Number($('ahead').value));
+on('ahead', 'input', () => {
+  settings.lead = Number($('ahead').value) / 10;
+  $('aheadValue').textContent = aheadText(Number($('ahead').value));
+  saveSettings();
+});
+$('invert').checked = settings.invert;
+on('invert', 'change', () => { settings.invert = $('invert').checked; saveSettings(); });
 for (const [id, key] of [['sensitivity', 'imageSensitivity'], ['soundSensitivity', 'soundSensitivity']]) {
   $(id).value = settings[key];
   $(`${id}Value`).textContent = $(id).value;

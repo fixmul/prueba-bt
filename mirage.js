@@ -461,6 +461,138 @@ export function createSmoother(attack = 0.5, decay = 0.1) {
   };
 }
 
+// Un corte de escena cambia toda la imagen de golpe: no es movimiento y no debe disparar el aparato.
+export const SCENE_CUT = 45;
+// Tamaño de las imágenes que se miran: la pequeña para cuánto se mueve, la grande para hacia dónde.
+export const FRAME = { small: [32, 18], large: [64, 36] };
+
+const luma = (data, pixel) => data[pixel * 4] * 0.299 + data[pixel * 4 + 1] * 0.587 + data[pixel * 4 + 2] * 0.114;
+
+const lumaPlane = (data, count) => Float32Array.from({ length: count }, (_, i) => luma(data, i));
+
+// La imagen a la mitad de tamaño (media de cada 2x2).
+function halve(plane, width, height) {
+  const [w, h] = [width >> 1, height >> 1];
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const i = 2 * y * width + 2 * x;
+      out[y * w + x] = (plane[i] + plane[i + 1] + plane[i + width] + plane[i + width + 1]) / 4;
+    }
+  }
+  return out;
+}
+
+// La imagen anterior movida «rows» filas hacia abajo (con decimales).
+function moved(plane, width, height, rows) {
+  const out = new Float32Array(plane.length);
+  for (let y = 0; y < height; y += 1) {
+    const from = Math.min(height - 1, Math.max(0, y - rows));
+    const top = Math.floor(from);
+    const bottom = Math.min(height - 1, top + 1);
+    const mix = from - top;
+    for (let x = 0; x < width; x += 1) out[y * width + x] = plane[top * width + x] * (1 - mix) + plane[bottom * width + x] * mix;
+  }
+  return out;
+}
+
+// Lo que falta de movimiento vertical entre dos imágenes ya casi alineadas (Lucas-Kanade, solo lo que cambió).
+function leftover(before, after, width, height) {
+  let top = 0;
+  let bottom = 0;
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = y * width + x;
+      const change = after[i] - before[i];
+      if (Math.abs(change) < 2) continue; // ruido del vídeo
+      const slope = (after[i + width] - after[i - width] + before[i + width] - before[i - width]) / 4;
+      top += change * slope;
+      bottom += slope * slope;
+    }
+  }
+  return bottom ? Math.max(-2, Math.min(2, -top / bottom)) : 0;
+}
+
+// Hacia dónde se mueve la imagen en vertical, en filas por fotograma: positivo baja, negativo sube.
+// Se mide de grande a pequeño: primero en la imagen reducida, donde los movimientos grandes se ven bien, y se
+// afina en las más grandes. Así una textura fina no confunde cuando el movimiento es rápido.
+export function verticalMotion(previous, current, width, height) {
+  if (previous.length !== width * height * 4 || current.length !== previous.length) return 0;
+  const levels = [{ before: lumaPlane(previous, width * height), after: lumaPlane(current, width * height), width, height }];
+  while (levels.at(-1).height >= 12 && levels.at(-1).width >= 4) {
+    const { before, after, width: w, height: h } = levels.at(-1);
+    levels.push({ before: halve(before, w, h), after: halve(after, w, h), width: w >> 1, height: h >> 1 });
+  }
+  let rows = 0;
+  for (let i = levels.length - 1; i >= 0; i -= 1) {
+    const { before, after, width: w, height: h } = levels[i];
+    if (i < levels.length - 1) rows *= 2;
+    rows += leftover(moved(before, w, h, rows), after, w, h);
+  }
+  return Math.max(-8, Math.min(8, rows));
+}
+
+// Lee la imagen del vídeo: cuánto se mueve (0 a 1, con corte de escena ignorado) y hacia dónde.
+export function createImageReader(sensitivity = () => 3) {
+  const smooth = createSmoother();
+  let small = null;
+  let large = null;
+  let level = 0;
+  return {
+    reset() { small = null; large = null; }, // al cambiar de imagen de origen no se compara con la anterior
+    read(smallData, largeData, width = FRAME.large[0], height = FRAME.large[1]) {
+      let vertical = 0;
+      const difference = small ? frameDifference(small, smallData) : null;
+      if (difference !== null && difference <= SCENE_CUT) {
+        level = smooth(motionLevel(difference, sensitivity()));
+        vertical = verticalMotion(large, largeData, width, height);
+      }
+      small = smallData;
+      large = largeData;
+      return { level, vertical };
+    },
+  };
+}
+
+// Convierte el movimiento vertical (muestras con su hora en ms) en el sentido en que va la imagen
+// ('down' o 'up'; null si no hay) y el ritmo (segundos que dura cada sentido; null si no se ve).
+// Un sentido nuevo solo cuenta si aguanta un momento, para que el ruido no lo cambie.
+export function createDirection({ dead = 0.05, hold = 150, stale = 1500, memory = 3000 } = {}) {
+  let smooth = 0;
+  let side = null;
+  let candidate = null;
+  let since = 0;
+  let lastSignal = -Infinity;
+  let lastCommit = null;
+  let gaps = [];
+  return (vertical, now, level = 1) => {
+    smooth += (vertical - smooth) * 0.6;
+    if (level >= 0.05 && Math.abs(smooth) >= dead) {
+      lastSignal = now;
+      const next = smooth > 0 ? 'down' : 'up';
+      if (next === side) {
+        candidate = null;
+      } else {
+        if (candidate !== next) { candidate = next; since = now; }
+        if (now - since >= hold) {
+          if (side !== null && lastCommit !== null) gaps = [...gaps, (now - lastCommit) / 1000].slice(-4);
+          side = next;
+          lastCommit = now;
+          candidate = null;
+        }
+      }
+    } else {
+      candidate = null;
+    }
+    const lost = now - lastSignal > stale;
+    if (lost) { side = null; candidate = null; }
+    if (lastCommit === null || now - lastCommit > memory) gaps = [];
+    const sorted = [...gaps].sort((a, b) => a - b);
+    const period = sorted.length >= 2 ? sorted[Math.floor(sorted.length / 2)] : null;
+    return { side: lost ? null : side, period };
+  };
+}
+
 // Qué pedir al aparato según el nivel de movimiento. Mismos topes que los ritmos.
 export function followPlan(intensity, changes = 'normales') {
   const level = Math.min(1, Math.max(0, intensity));
@@ -473,6 +605,8 @@ export function followPlan(intensity, changes = 'normales') {
     period: periods[changes] ?? period,
   };
 }
+
+const MIN_DWELL = 0.8; // lo menos que se queda de un lado al seguir un vídeo: parar, esperar y arrancar lleva su tiempo
 
 export function createController(write) {
   let queue = Promise.resolve();
@@ -590,7 +724,9 @@ export function createController(write) {
     setSuction: level => send(packets.suction(level)),
     setMode: mode => send(mode ? packets.mode(mode) : packets.modeStop()),
 
-    // Sigue un nivel de movimiento (0 a 1, leído en cada vuelta) hasta que se llame a stop().
+    // Sigue un nivel de movimiento hasta que se llame a stop(). «read» da, en cada vuelta, un número de 0 a 1
+    // o { level, wants, period }: con «changes» = 'compas', si la imagen pide un lado ('left' o 'right') se
+    // cambia a él (sin pasar de un cambio cada 0,8 s) y, sin lado, se sigue el ritmo visto (period, en segundos).
     // A la izquierda ajusta velocidad y vibración; a la derecha, la vibración solo cambia al tocar un mando.
     async follow(read, { onTick = () => {}, shape = step => step, changes = 'normales', tick = 250, gap = 300, unit = 1000 } = {}) {
       const task = begin();
@@ -599,8 +735,8 @@ export function createController(write) {
       let direction = 'left';
       let sent = { ...nothing };
 
-      const nextPlan = () => {
-        const base = followPlan(read(), typeof changes === 'function' ? changes() : changes);
+      const nextPlan = (level, mode) => {
+        const base = followPlan(level, mode);
         const step = shape({ kind: 'speed', value: base.speed, vibration: base.vibration, suction: base.suction });
         return { speed: step.value, vibration: step.vibration, suction: step.suction, period: base.period };
       };
@@ -655,12 +791,22 @@ export function createController(write) {
           }
           const touched = task.changed; // un mando tocado desde la vuelta anterior
           task.changed = false;
-          const plan = nextPlan();
+          const reading = read();
+          const sample = typeof reading === 'number' ? { level: reading } : reading;
+          const mode = typeof changes === 'function' ? changes() : changes;
+          const plan = nextPlan(sample.level, mode);
           onTick(direction, plan);
-          const due = plan.period === Infinity ? direction === 'right' : Date.now() - lastFlip >= plan.period * unit;
+          const waited = Date.now() - lastFlip;
+          let due;
+          let keepsTime = false; // al compás se cuenta desde que se decide el cambio, no desde que termina
+          if (plan.period === Infinity) due = direction === 'right';
+          else if (mode === 'compas' && sample.wants) { keepsTime = true; due = sample.wants !== direction && waited >= MIN_DWELL * unit; }
+          else if (mode === 'compas' && sample.period) { keepsTime = true; due = waited >= Math.max(MIN_DWELL, sample.period) * unit; }
+          else due = waited >= plan.period * unit;
           if (due) {
+            const decided = Date.now();
             await flip(plan);
-            lastFlip = Date.now();
+            lastFlip = keepsTime ? decided : Date.now();
           } else {
             await adjust(plan, touched);
           }
