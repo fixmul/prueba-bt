@@ -41,5 +41,3 @@ export function pieces(samples, rate, seconds = 60, slack = 5) {
   cuts.push([from, samples.length]);
   return cuts;
 }
-
-export const lineAt =(lines, time) => lines.find(line => time >= line.start && time < line.end) ?? null;

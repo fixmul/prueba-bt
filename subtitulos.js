@@ -1,5 +1,4 @@
 // La pantalla de la prueba de subtítulos.
-import { lineAt } from './subtitulos-logica.js?v=3';
 
 const $ = id => document.getElementById(id);
 const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
@@ -31,6 +30,7 @@ $('file').addEventListener('change', () => {
   remember('');
   piece = null;
   $('bar').hidden = true;
+  clearCaptions(); // antes de cambiar de vídeo, o la frase que había se queda pintada
   if (url) URL.revokeObjectURL(url);
   url = URL.createObjectURL(file);
   $('video').src = url;
@@ -69,15 +69,13 @@ function showLines() {
   }));
 }
 
-function showCaption() {
-  const line = lineAt(lines, $('video').currentTime);
-  const text = line?.spanish ?? '';
-  if ($('caption').textContent === text) return;
-  const span = document.createElement('span');
-  span.textContent = text;
-  $('caption').replaceChildren(...(text ? [span] : []));
+// Los subtítulos van como pista del propio vídeo: así los pinta el reproductor, también a pantalla completa.
+const track = $('video').addTextTrack('subtitles', 'Castellano', 'es');
+function clearCaptions() {
+  track.mode = 'showing';
+  for (const cue of [...(track.cues ?? [])]) track.removeCue(cue);
 }
-setInterval(showCaption, 150);
+clearCaptions();
 
 function finish(message) {
   remember('');
@@ -112,7 +110,9 @@ function receive({ data }) {
     $('result').hidden = false;
     showLines();
   } else if (data.type === 'translated') {
-    lines[data.index].spanish = data.text;
+    const line = lines[data.index];
+    line.spanish = data.text;
+    track.addCue(new VTTCue(line.start, line.end, line.spanish));
     status(`Paso: traducir… ${data.index + 1} de ${lines.length}.${readyUntil()}`);
     showLines();
   } else if (data.type === 'piece') {
@@ -139,6 +139,7 @@ $('go').addEventListener('click', async () => {
   $('video').pause();
   lines = [];
   piece = null;
+  clearCaptions();
   downloads.clear();
   showLines();
   $('times').textContent = '';
@@ -154,7 +155,7 @@ $('go').addEventListener('click', async () => {
     const wanted = Number($('seconds').value); // 0 es todo el vídeo, desde el principio
     const sound = await readSound(wanted ? $('video').currentTime : 0, wanted || Infinity);
     Object.assign(report, { start: sound.offset, seconds: sound.seconds, readSound: (performance.now() - started) / 1000 });
-    worker = new Worker('./subtitulos-worker.js?v=3', { type: 'module' });
+    worker = new Worker('./subtitulos-worker.js?v=4', { type: 'module' });
     worker.onmessage = receive;
     worker.onerror = event => receive({ data: { type: 'error', stage: report.stage, message: event.message || 'el navegador no pudo cargar la librería' } });
     worker.postMessage({ audio: sound.mono, offset: sound.offset, quality: report.quality }, [sound.mono.buffer]);

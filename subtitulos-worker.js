@@ -1,7 +1,7 @@
 // Reconoce y traduce en un hilo aparte, para que la pantalla no se quede parada. Nada sale del teléfono:
 // de fuera solo se descargan la librería (jsdelivr) y los modelos (Hugging Face).
 import { env, pipeline } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
-import { cleanLines, pieces } from './subtitulos-logica.js?v=3';
+import { cleanLines, pieces } from './subtitulos-logica.js?v=4';
 
 env.allowLocalModels = false;
 

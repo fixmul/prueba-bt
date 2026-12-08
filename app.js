@@ -3,7 +3,8 @@ import {
   buildSession, createController, createDirection, createImageReader, createSmoother, customSession, DEFAULT_LIMITS,
   formatBytes, formatRhythm, FRAME, parseRhythm, presets, profile, readLibrary, removeRhythm, saveRhythm, sessions,
   shapeStep, soundEnvelope, soundLevel, soundRms, surprise, timeline, toggleFavorite, videoSource,
-} from './mirage.js?v=16';
+} from './mirage.js?v=17';
+import { createSubtitles } from './subtitulos-motor.js?v=17';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -213,6 +214,50 @@ function lost() {
   say('Se perdió la conexión. Si sigue en marcha, apágalo con su botón. Pulsa Reconectar.');
 }
 
+// ───── Subtítulos ─────
+// Mientras se preparan no se pone el aparato en marcha: los modelos piden mucha memoria y, si el navegador
+// cerrara la página, el aparato podría quedarse funcionando solo.
+const SUBS_STEP = 'subs-step'; // si la app se cierra a medias, aquí queda en qué paso iba
+const SUBS_HINT = 'Traduce del inglés dentro del móvil. La primera vez descarga unos 165 MB: usa wifi.';
+const SUBS_BUSY = 'Espera a que terminen los subtítulos, o páralos.';
+let subsWorking = false;
+let subsLock = null;
+const subtitles = createSubtitles({
+  onChange({ busy, message, progress, step }) {
+    store(SUBS_STEP, step);
+    $('subsStatus').textContent = busy ? `${message} Mientras tanto el aparato no se pone en marcha.` : message;
+    $('subsBar').hidden = !busy;
+    if (progress === null) $('subsBar').removeAttribute('value'); else $('subsBar').value = progress;
+    if (busy === subsWorking) return;
+    subsWorking = busy;
+    if (busy) {
+      // La pantalla no debe apagarse a medias, si el navegador lo permite.
+      navigator.wakeLock?.request('screen').then(
+        lock => { if (subsWorking && !subsLock) subsLock = lock; else lock.release(); }, () => {});
+    } else {
+      subsLock?.release().catch(() => {});
+      subsLock = null;
+      log(message);
+      const video = localVideo();
+      if (video && !video.paused && !activity) startMonitor(video); // la barra vuelve a leer el sonido
+    }
+    refresh();
+  },
+});
+
+async function toggleSubtitles() {
+  if (subtitles.busy()) return subtitles.cancel();
+  const video = localVideo();
+  if (!video) return;
+  if (activity) return say('Para primero lo que está en marcha: preparar subtítulos pide mucha memoria.');
+  $('subsStatus').textContent = 'Preparando subtítulos…';
+  await Promise.resolve(video.envelope).catch(() => {}); // no leer el archivo dos veces a la vez
+  if (localVideo() !== video) return;
+  if (activity) { $('subsStatus').textContent = 'Subtítulos sin preparar: hay algo en marcha.'; return; }
+  // Las dos cosas se piden seguidas, sin esperar entre medias: así nada puede arrancar el aparato por el hueco.
+  await Promise.all([stopEverything(), subtitles.start(video)]); // parar, por si quedaba algo puesto a mano
+}
+
 // ───── Lo que está en marcha ─────
 function resetLive() {
   Object.assign(live, { intensity: 1, suction: null, calmUntil: 0 });
@@ -248,6 +293,7 @@ async function stopEverything(message) {
 // Pone en marcha una actividad, parando antes la que hubiera. «play» no vuelve hasta que termine.
 async function startActivity(next, play) {
   if (!controller) return say('Conecta primero el aparato.');
+  if (subtitles.busy()) return say(SUBS_BUSY);
   const stopping = stopEverything();
   const token = startToken;
   await stopping;
@@ -531,7 +577,7 @@ async function startMonitor(video) {
   monitorTimer = setInterval(() => {
     try { showLevel(Math.max(image?.sample() ?? 0, sound?.sample() ?? 0)); } catch { stopMonitor(); }
   }, 120);
-  if (!wantsSound(from)) return;
+  if (!wantsSound(from) || subtitles.busy()) return;
   try {
     const ready = await soundSampler('video', video); // leer el archivo tarda un poco
     if (token === monitorToken) sound = ready;
@@ -544,6 +590,7 @@ const FOLLOW_TITLES = { image: 'Siguiendo la imagen', video: 'Siguiendo el sonid
 
 async function startFollow() {
   if (activity?.type === 'follow') return stopEverything('Seguimiento detenido.');
+  if (subtitles.busy()) return say(SUBS_BUSY);
   const from = source();
   const video = localVideo();
   const usesVideo = from !== 'mic';
@@ -629,6 +676,8 @@ let videoUrl = null; // dirección temporal del archivo elegido
 
 function showVideo(element, fileUrl = null) {
   stopMonitor();
+  subtitles.cancel(); // eran del vídeo anterior
+  $('subsStatus').textContent = SUBS_HINT;
   if (activity?.usesVideo) run(() => stopEverything('Vídeo cambiado: aparato parado.'))();
   if (videoUrl) URL.revokeObjectURL(videoUrl);
   videoUrl = fileUrl;
@@ -649,7 +698,7 @@ function player(url, file = null) {
     if (activity?.usesVideo) return setPaused(false);
     if (activity?.type === 'follow') return;
     startMonitor(video);
-    if (settings.autoFollow && controller && !activity && settings.source !== 'mic') await startFollow();
+    if (settings.autoFollow && controller && !activity && !subtitles.busy() && settings.source !== 'mic') await startFollow();
   }));
   // Pausar el vídeo pausa el aparato; al darle al play siguen los dos.
   video.addEventListener('pause', () => {
@@ -897,7 +946,7 @@ function resetManual() {
   for (const id of ['speed', 'vibration']) { $(id).value = 0; $(`${id}Value`).textContent = '0'; }
 }
 
-const manualAllowed = () => controller !== null && activity === null;
+const manualAllowed = () => controller !== null && activity === null && !subtitles.busy();
 
 function sendManual() {
   $('speedValue').textContent = $('speed').value;
@@ -937,12 +986,12 @@ function refresh() {
     node.classList.toggle('on', mine);
     const start = node.querySelector('.play');
     start.textContent = mine ? 'Detener' : 'Empezar';
-    start.disabled = !connected;
+    start.disabled = !connected || subtitles.busy();
   }
   $('startCustom').textContent = activity?.id === 'custom' ? 'Detener' : 'Empezar a tu medida';
-  $('startCustom').disabled = !connected;
+  $('startCustom').disabled = !connected || subtitles.busy();
   $('playEditor').textContent = activity?.id === 'editor' ? 'Detener' : 'Probar ritmo';
-  $('playEditor').disabled = !connected;
+  $('playEditor').disabled = !connected || subtitles.busy();
 
   const from = source();
   press('sources', from);
@@ -955,11 +1004,14 @@ function refresh() {
   $('aheadBox').hidden = from === 'mic';
   $('invertBox').hidden = !wantsImage(from);
   $('soundBox').hidden = !wantsSound(from);
+  $('subsBox').hidden = !video;
+  $('subs').textContent = subtitles.busy() ? 'Parar subtítulos' : 'Subtítulos en castellano';
   const following = activity?.type === 'follow';
   $('follow').textContent = following ? 'Dejar de seguir' : 'Seguir';
-  $('follow').disabled = !connected || (!following && from !== 'mic' && !video);
+  $('follow').disabled = !connected || subtitles.busy() || (!following && from !== 'mic' && !video);
 
   $('manualHint').textContent = !connected ? 'Conecta el aparato para usar estos mandos.'
+    : subtitles.busy() ? SUBS_BUSY
     : busy ? `Hay algo en marcha (${activity.title}). Usa los mandos de abajo, o párralo para manejarlo a mano.`
       : 'Se envía mientras mueves cada mando.';
   $('speed').disabled = !manualAllowed() || manualState.side === 'right';
@@ -1043,6 +1095,7 @@ on('file', 'change', () => {
 on('openLink', 'click', openLink);
 on('closeVideo', 'click', () => { showVideo(null); $('file').value = ''; });
 on('follow', 'click', startFollow);
+on('subs', 'click', toggleSubtitles);
 choice('sources', value => {
   settings.source = value;
   saveSettings();
@@ -1171,3 +1224,7 @@ renderSessions();
 renderRhythms();
 showTab(TABS.includes(load('tab')) ? load('tab') : 'video');
 refresh();
+if (load(SUBS_STEP)) {
+  say(`La última vez la app se cerró preparando subtítulos (al ${load(SUBS_STEP)}).`);
+  store(SUBS_STEP, '');
+}
