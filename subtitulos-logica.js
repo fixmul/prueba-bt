@@ -14,6 +14,9 @@ export function cleanLines(chunks, offset = 0) {
     if (last && last.text.toLowerCase() === text.toLowerCase()) last.end = end;
     else lines.push({ start, end, text });
   }
+  // El modelo estira cada frase hasta la siguiente aunque haya silencio: se deja en pantalla solo lo que se tarda
+  // en leerla (de 3 a 7 segundos).
+  for (const line of lines) line.end = Math.min(line.end, line.start + Math.min(7, Math.max(3, 2 + line.text.length * 0.07)));
   return lines;
 }
 

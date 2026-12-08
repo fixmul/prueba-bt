@@ -1,5 +1,5 @@
 // La pantalla de la prueba de subtítulos.
-import { lineAt } from './subtitulos-logica.js?v=1';
+import { lineAt } from './subtitulos-logica.js?v=2';
 
 const $ = id => document.getElementById(id);
 const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
@@ -138,7 +138,7 @@ $('go').addEventListener('click', async () => {
     const started = performance.now();
     const sound = await readSound($('video').currentTime, Number($('seconds').value));
     Object.assign(report, { start: sound.offset, seconds: sound.seconds, readSound: (performance.now() - started) / 1000 });
-    worker = new Worker('./subtitulos-worker.js?v=1', { type: 'module' });
+    worker = new Worker('./subtitulos-worker.js?v=2', { type: 'module' });
     worker.onmessage = receive;
     worker.onerror = event => receive({ data: { type: 'error', stage: report.stage, message: event.message || 'el navegador no pudo cargar la librería' } });
     worker.postMessage({ audio: sound.mono, offset: sound.offset, quality: report.quality }, [sound.mono.buffer]);
