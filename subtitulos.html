@@ -45,8 +45,9 @@
       <video id="video" controls playsinline></video>
       <div id="caption"></div>
     </div>
-    <label for="seconds">Cuánto analizar, desde donde esté el vídeo</label>
-    <select id="seconds"><option value="30">30 segundos</option><option value="60" selected>1 minuto</option><option value="180">3 minutos</option></select>
+    <label for="seconds">Cuánto analizar</label>
+    <select id="seconds"><option value="30">30 segundos desde donde esté</option><option value="60" selected>1 minuto desde donde esté</option><option value="180">3 minutos desde donde esté</option><option value="0">Todo el vídeo</option></select>
+    <p class="hint">Si es largo, los subtítulos salen poco a poco: puedes verlo mientras. No apagues la pantalla.</p>
     <label for="quality">Calidad</label>
     <select id="quality"><option value="rapido">Rápida (descarga unos 165 MB)</option><option value="mejor">Mejor (descarga unos 200 MB)</option></select>
     <button id="go" class="main" disabled>Preparar subtítulos</button>
@@ -61,6 +62,6 @@
     <p class="hint">El informe lleva tiempos y errores, no lo que se dice en el vídeo.</p>
   </div>
 </main>
-<script type="module" src="./subtitulos.js?v=2"></script>
+<script type="module" src="./subtitulos.js?v=3"></script>
 </body>
 </html>

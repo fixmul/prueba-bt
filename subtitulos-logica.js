@@ -20,4 +20,26 @@ export function cleanLines(chunks, offset = 0) {
   return lines;
 }
 
-export const lineAt = (lines, time) => lines.find(line => time >= line.start && time < line.end) ?? null;
+// Parte el sonido en trozos de un minuto como mucho, para que los subtítulos salgan poco a poco. Cada corte se
+// hace en el momento más callado de los últimos «slack» segundos, para no partir una frase. Devuelve [desde, hasta].
+export function pieces(samples, rate, seconds = 60, slack = 5) {
+  const size = Math.round(seconds * rate);
+  const window = Math.max(1, Math.round(0.2 * rate));
+  const cuts = [];
+  let from = 0;
+  while (samples.length - from > size) {
+    let best = from + size;
+    let quietest = Infinity;
+    for (let start = from + size - Math.round(slack * rate); start + window <= from + size; start += window) {
+      let energy = 0;
+      for (let i = start; i < start + window; i += 1) energy += samples[i] * samples[i];
+      if (energy < quietest) { quietest = energy; best = start + Math.floor(window / 2); }
+    }
+    cuts.push([from, best]);
+    from = best;
+  }
+  cuts.push([from, samples.length]);
+  return cuts;
+}
+
+export const lineAt =(lines, time) => lines.find(line => time >= line.start && time < line.end) ?? null;

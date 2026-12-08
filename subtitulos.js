@@ -1,5 +1,5 @@
 // La pantalla de la prueba de subtítulos.
-import { lineAt } from './subtitulos-logica.js?v=2';
+import { lineAt } from './subtitulos-logica.js?v=3';
 
 const $ = id => document.getElementById(id);
 const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
@@ -12,6 +12,7 @@ let url = null;
 let lines = [];
 let report = {};
 let worker = null;
+let piece = null; // por dónde va un vídeo largo: { done, total, until }
 
 try {
   const stuck = localStorage.getItem(CRASH);
@@ -26,6 +27,10 @@ $('file').addEventListener('change', () => {
   file = $('file').files[0] ?? null;
   if (!file) return;
   worker?.terminate();
+  worker = null;
+  remember('');
+  piece = null;
+  $('bar').hidden = true;
   if (url) URL.revokeObjectURL(url);
   url = URL.createObjectURL(file);
   $('video').src = url;
@@ -86,12 +91,15 @@ function finish(message) {
 
 const downloads = new Map();
 
+const readyUntil = () => (piece ? ` Listo hasta el ${clock(piece.until)} de ${clock(report.start + report.seconds)}.` : '');
+
 function receive({ data }) {
   if (data.type === 'stage') {
     report.stage = data.stage;
-    remember(data.stage);
-    $('bar').removeAttribute('value'); // sin porcentaje: está trabajando
-    status(`Paso: ${data.stage}…`);
+    remember(piece ? `${data.stage} (ya iba por el ${clock(piece.until)})` : data.stage);
+    if (piece) $('bar').value = piece.done / piece.total;
+    else $('bar').removeAttribute('value'); // sin porcentaje: está trabajando
+    status(`Paso: ${data.stage}…${readyUntil()}`);
   } else if (data.type === 'download') {
     downloads.set(data.file, [data.loaded, data.total]);
     const [loaded, total] = [...downloads.values()].reduce((sum, [a, b]) => [sum[0] + a, sum[1] + b], [0, 0]);
@@ -99,20 +107,26 @@ function receive({ data }) {
     if (total) $('bar').value = loaded / total;
     status(`Paso: ${report.stage}… ${Math.round(loaded / 1e6)} MB`);
   } else if (data.type === 'lines') {
-    lines = data.lines;
+    lines.push(...data.lines);
     report.lines = lines.length;
     $('result').hidden = false;
     showLines();
   } else if (data.type === 'translated') {
     lines[data.index].spanish = data.text;
-    status(`Paso: traducir… ${data.index + 1} de ${lines.length}`);
+    status(`Paso: traducir… ${data.index + 1} de ${lines.length}.${readyUntil()}`);
     showLines();
+  } else if (data.type === 'piece') {
+    // El primer trozo listo deja el vídeo colocado para empezar a verlo; después no se vuelve a mover.
+    if (!piece && $('video').paused) $('video').currentTime = report.start;
+    piece = data;
+    report.pieces = `${data.done}/${data.total}`;
+    $('bar').value = data.done / data.total;
+    if (data.done < data.total) status(`Ya puedes ver el principio mientras preparo el resto.${readyUntil()}`);
   } else if (data.type === 'done') {
     report.times = data.times;
     const parts = Object.entries(data.times).map(([name, seconds]) => `${name}: ${seconds.toFixed(0)} s`);
-    $('times').textContent = `Analizados ${report.seconds.toFixed(0)} s de vídeo. ${parts.join('; ')}.`;
-    finish(lines.length ? 'Hecho. Vuelve atrás en el vídeo y míralo con los subtítulos.' : 'Hecho, pero no ha reconocido ninguna frase en ese trozo.');
-    if (lines.length) $('video').currentTime = report.start;
+    $('times').textContent = `Analizados ${clock(report.seconds)} de vídeo. ${parts.join('; ')}.`;
+    finish(lines.length ? 'Hecho. Dale al vídeo y míralo con los subtítulos.' : 'Hecho, pero no ha reconocido ninguna frase.');
   } else if (data.type === 'error') {
     report.error = `${data.stage}: ${data.message}`;
     $('times').textContent = `Ha fallado en el paso «${data.stage}»: ${data.message}`;
@@ -124,6 +138,7 @@ $('go').addEventListener('click', async () => {
   $('go').disabled = true;
   $('video').pause();
   lines = [];
+  piece = null;
   downloads.clear();
   showLines();
   $('times').textContent = '';
@@ -136,9 +151,10 @@ $('go').addEventListener('click', async () => {
     remember(report.stage);
     status('Paso: leer el sonido…');
     const started = performance.now();
-    const sound = await readSound($('video').currentTime, Number($('seconds').value));
+    const wanted = Number($('seconds').value); // 0 es todo el vídeo, desde el principio
+    const sound = await readSound(wanted ? $('video').currentTime : 0, wanted || Infinity);
     Object.assign(report, { start: sound.offset, seconds: sound.seconds, readSound: (performance.now() - started) / 1000 });
-    worker = new Worker('./subtitulos-worker.js?v=2', { type: 'module' });
+    worker = new Worker('./subtitulos-worker.js?v=3', { type: 'module' });
     worker.onmessage = receive;
     worker.onerror = event => receive({ data: { type: 'error', stage: report.stage, message: event.message || 'el navegador no pudo cargar la librería' } });
     worker.postMessage({ audio: sound.mono, offset: sound.offset, quality: report.quality }, [sound.mono.buffer]);
