@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>Prueba de subtítulos</title>
+  <style>
+    :root { color-scheme: dark light; --bg: #1b131f; --surface: #281a2f; --text: #f5eef6; --muted: #b8a6bf; --strong: #f5eef6; --on-strong: #241529; }
+    @media (prefers-color-scheme: light) {
+      :root { --bg: #f6f1f6; --surface: #fff; --text: #241529; --muted: #6a5a70; --strong: #241529; --on-strong: #fff; }
+    }
+    [hidden] { display: none !important; }
+    body { margin: 0; padding: 16px 16px 40px; background: var(--bg); color: var(--text); font: 16px/1.45 ui-rounded, system-ui, sans-serif; }
+    main { max-width: 560px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    p { margin: 8px 0; }
+    .hint { color: var(--muted); font-size: 14px; }
+    .block { background: var(--surface); border-radius: 16px; padding: 14px; margin-top: 12px; }
+    label { display: block; font-size: 14px; margin-top: 10px; }
+    select, button, .file { width: 100%; min-height: 46px; margin-top: 6px; border-radius: 12px; border: 1px solid var(--muted); background: var(--bg); color: var(--text); font: 600 16px ui-rounded, system-ui, sans-serif; box-sizing: border-box; }
+    .file { display: grid; place-items: center; }
+    .file input { display: none; }
+    button.main { background: var(--strong); color: var(--on-strong); border: 0; }
+    button:disabled { opacity: .4; }
+    #screen { position: relative; margin-top: 12px; }
+    video { width: 100%; border-radius: 12px; display: block; background: #000; }
+    #caption { position: absolute; left: 6px; right: 6px; bottom: 46px; text-align: center; pointer-events: none; }
+    #caption span { background: rgba(0, 0, 0, .75); color: #fff; border-radius: 6px; padding: 2px 8px; font-size: 17px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+    progress { width: 100%; height: 14px; }
+    ol { list-style: none; margin: 0; padding: 0; }
+    li { padding: 8px 0; border-top: 1px solid var(--muted); }
+    li small { color: var(--muted); display: block; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Prueba de subtítulos</h1>
+  <p class="hint">Sirve para ver si tu iPhone puede escribir en castellano lo que se dice en inglés. El vídeo y el sonido no salen del teléfono; solo se descargan los modelos. Usa wifi.</p>
+  <p id="crashed" class="hint" hidden></p>
+
+  <div class="block">
+    <label class="file"><input id="file" type="file" accept="video/*"><span id="fileText">Elegir un vídeo del iPhone</span></label>
+    <div id="screen" hidden>
+      <video id="video" controls playsinline></video>
+      <div id="caption"></div>
+    </div>
+    <label for="seconds">Cuánto analizar, desde donde esté el vídeo</label>
+    <select id="seconds"><option value="30">30 segundos</option><option value="60" selected>1 minuto</option><option value="180">3 minutos</option></select>
+    <label for="quality">Calidad</label>
+    <select id="quality"><option value="rapido">Rápida (descarga unos 165 MB)</option><option value="mejor">Mejor (descarga unos 200 MB)</option></select>
+    <button id="go" class="main" disabled>Preparar subtítulos</button>
+    <p id="status" role="status">Elige un vídeo con diálogo.</p>
+    <progress id="bar" max="1" value="0" hidden></progress>
+  </div>
+
+  <div class="block" id="result" hidden>
+    <p id="times"></p>
+    <ol id="lines"></ol>
+    <button id="copy">Copiar informe para Claude</button>
+    <p class="hint">El informe lleva tiempos y errores, no lo que se dice en el vídeo.</p>
+  </div>
+</main>
+<script type="module" src="./subtitulos.js?v=1"></script>
+</body>
+</html>
