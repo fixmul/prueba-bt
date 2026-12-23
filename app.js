@@ -3,8 +3,9 @@ import {
   buildSession, createController, createDirection, createImageReader, createSmoother, customSession, DEFAULT_LIMITS,
   formatBytes, formatRhythm, FRAME, parseRhythm, presets, profile, readLibrary, removeRhythm, saveRhythm, sessions,
   shapeStep, soundEnvelope, soundLevel, soundRms, surprise, timeline, toggleFavorite, videoSource,
-} from './mirage.js?v=17';
-import { createSubtitles } from './subtitulos-motor.js?v=17';
+  deviceState, IDLE_STATE, recording,
+} from './mirage.js?v=18';
+import { createRotor } from './rotor.js?v=18';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -158,6 +159,33 @@ const stripNode = steps => {
   return node;
 };
 
+// ───── El aparato en pantalla ─────
+let sentState = IDLE_STATE; // lo último que se le ha mandado hacer
+const rotor = createRotor();
+const stageOpen = () => $('dock').classList.contains('open');
+
+function showDevice(next) {
+  sentState = next;
+  rotor.set(next);
+  const { turn, speed, vibration, suction, mode } = next;
+  $('outSpin').textContent = mode ? `M${mode}` : turn === 'right' ? 'fijo' : String(turn ? speed : 0);
+  $('outSpin').className = turn === 'right' ? 'right' : '';
+  $('outSpin').previousElementSibling.textContent = mode ? 'Modo' : turn === 'right' ? 'Giro derecha' : turn ? 'Giro izquierda' : 'Giro';
+  $('outVib').textContent = vibration;
+  $('outSuc').textContent = suction;
+}
+
+function openStage() {
+  if (!activity || stageOpen()) return;
+  $('dock').classList.add('open');
+  rotor.redraw();
+}
+const closeStage = () => $('dock').classList.remove('open');
+
+rotor.attach($('miniRotor'));
+rotor.attach($('padRotor'));
+rotor.attach($('stageRotor'), () => (activity?.type === 'session' ? clamp(activity.elapsed / activity.total, 0, 1) : null));
+
 // ───── Conexión ─────
 async function connect() {
   if (!navigator.bluetooth) return say('Este navegador no permite Bluetooth. En el iPhone, abre esta página con Bluefy.');
@@ -187,6 +215,7 @@ async function connect() {
       } else {
         await control.writeValue(bytes);
       }
+      if (controller) showDevice(deviceState(sentState, bytes));
     });
     say(`Conectado a ${device.name || 'el aparato'}.`);
   } catch (error) {
@@ -208,54 +237,11 @@ function lost() {
   controller?.stop().catch(() => {});
   controller = null;
   finish();
-  resetManual();
+  const saved = resetManual();
+  showDevice(IDLE_STATE);
   refresh();
   clearLog(); // al desconectar se borra
-  say('Se perdió la conexión. Si sigue en marcha, apágalo con su botón. Pulsa Reconectar.');
-}
-
-// ───── Subtítulos ─────
-// Mientras se preparan no se pone el aparato en marcha: los modelos piden mucha memoria y, si el navegador
-// cerrara la página, el aparato podría quedarse funcionando solo.
-const SUBS_STEP = 'subs-step'; // si la app se cierra a medias, aquí queda en qué paso iba
-const SUBS_HINT = 'Traduce del inglés dentro del móvil. La primera vez descarga unos 165 MB: usa wifi.';
-const SUBS_BUSY = 'Espera a que terminen los subtítulos, o páralos.';
-let subsWorking = false;
-let subsLock = null;
-const subtitles = createSubtitles({
-  onChange({ busy, message, progress, step }) {
-    store(SUBS_STEP, step);
-    $('subsStatus').textContent = busy ? `${message} Mientras tanto el aparato no se pone en marcha.` : message;
-    $('subsBar').hidden = !busy;
-    if (progress === null) $('subsBar').removeAttribute('value'); else $('subsBar').value = progress;
-    if (busy === subsWorking) return;
-    subsWorking = busy;
-    if (busy) {
-      // La pantalla no debe apagarse a medias, si el navegador lo permite.
-      navigator.wakeLock?.request('screen').then(
-        lock => { if (subsWorking && !subsLock) subsLock = lock; else lock.release(); }, () => {});
-    } else {
-      subsLock?.release().catch(() => {});
-      subsLock = null;
-      log(message);
-      const video = localVideo();
-      if (video && !video.paused && !activity) startMonitor(video); // la barra vuelve a leer el sonido
-    }
-    refresh();
-  },
-});
-
-async function toggleSubtitles() {
-  if (subtitles.busy()) return subtitles.cancel();
-  const video = localVideo();
-  if (!video) return;
-  if (activity) return say('Para primero lo que está en marcha: preparar subtítulos pide mucha memoria.');
-  $('subsStatus').textContent = 'Preparando subtítulos…';
-  await Promise.resolve(video.envelope).catch(() => {}); // no leer el archivo dos veces a la vez
-  if (localVideo() !== video) return;
-  if (activity) { $('subsStatus').textContent = 'Subtítulos sin preparar: hay algo en marcha.'; return; }
-  // Las dos cosas se piden seguidas, sin esperar entre medias: así nada puede arrancar el aparato por el hueco.
-  await Promise.all([stopEverything(), subtitles.start(video)]); // parar, por si quedaba algo puesto a mano
+  say(['Se perdió la conexión. Si sigue en marcha, apágalo con su botón. Pulsa Reconectar.', saved].join(' ').trim());
 }
 
 // ───── Lo que está en marcha ─────
@@ -275,6 +261,7 @@ function finish() {
   wakeLock = null;
   resetLive();
   $('level').style.width = '0';
+  closeStage();
   // Si el vídeo sigue en marcha, la barra vuelve a moverse sola.
   const video = localVideo();
   if (ended?.type === 'follow' && video && !video.paused) startMonitor(video);
@@ -282,18 +269,19 @@ function finish() {
 
 async function stopEverything(message) {
   finish();
-  resetManual();
+  padPointer = null; // el dedo que siga en el mando táctil ya no manda nada
+  const saved = resetManual();
   const current = controller;
   refresh();
   if (!current) return;
   await current.stop();
-  if (message) say(message);
+  const text = [message, saved].filter(Boolean).join(' ');
+  if (text) say(text);
 }
 
 // Pone en marcha una actividad, parando antes la que hubiera. «play» no vuelve hasta que termine.
 async function startActivity(next, play) {
   if (!controller) return say('Conecta primero el aparato.');
-  if (subtitles.busy()) return say(SUBS_BUSY);
   const stopping = stopEverything();
   const token = startToken;
   await stopping;
@@ -389,6 +377,7 @@ function showLive() {
   $('calm').textContent = calm() ? `Calma ${left} s` : 'Calma';
   $('intensity').textContent = `${Math.round(live.intensity * 100)} %`;
   $('liveSuction').textContent = live.suction === null ? 'Succión auto' : `Succión ${live.suction}`;
+  if (stageOpen()) rotor.redraw(); // el anillo de avance
 }
 
 function setPaused(paused) {
@@ -577,7 +566,7 @@ async function startMonitor(video) {
   monitorTimer = setInterval(() => {
     try { showLevel(Math.max(image?.sample() ?? 0, sound?.sample() ?? 0)); } catch { stopMonitor(); }
   }, 120);
-  if (!wantsSound(from) || subtitles.busy()) return;
+  if (!wantsSound(from)) return;
   try {
     const ready = await soundSampler('video', video); // leer el archivo tarda un poco
     if (token === monitorToken) sound = ready;
@@ -590,7 +579,6 @@ const FOLLOW_TITLES = { image: 'Siguiendo la imagen', video: 'Siguiendo el sonid
 
 async function startFollow() {
   if (activity?.type === 'follow') return stopEverything('Seguimiento detenido.');
-  if (subtitles.busy()) return say(SUBS_BUSY);
   const from = source();
   const video = localVideo();
   const usesVideo = from !== 'mic';
@@ -676,8 +664,6 @@ let videoUrl = null; // dirección temporal del archivo elegido
 
 function showVideo(element, fileUrl = null) {
   stopMonitor();
-  subtitles.cancel(); // eran del vídeo anterior
-  $('subsStatus').textContent = SUBS_HINT;
   if (activity?.usesVideo) run(() => stopEverything('Vídeo cambiado: aparato parado.'))();
   if (videoUrl) URL.revokeObjectURL(videoUrl);
   videoUrl = fileUrl;
@@ -698,7 +684,7 @@ function player(url, file = null) {
     if (activity?.usesVideo) return setPaused(false);
     if (activity?.type === 'follow') return;
     startMonitor(video);
-    if (settings.autoFollow && controller && !activity && !subtitles.busy() && settings.source !== 'mic') await startFollow();
+    if (settings.autoFollow && controller && !activity && settings.source !== 'mic') await startFollow();
   }));
   // Pausar el vídeo pausa el aparato; al darle al play siguen los dos.
   video.addEventListener('pause', () => {
@@ -941,18 +927,87 @@ function playEditor() {
 }
 
 // ───── A mano ─────
+// Devuelve el aviso de lo que se haya guardado, si se estaba grabando.
 function resetManual() {
+  const saved = endRecording();
   Object.assign(manualState, { suction: 0, mode: 0 });
   for (const id of ['speed', 'vibration']) { $(id).value = 0; $(`${id}Value`).textContent = '0'; }
+  syncPad();
+  return saved;
 }
 
-const manualAllowed = () => controller !== null && activity === null && !subtitles.busy();
+const manualAllowed = () => controller !== null && activity === null;
 
 function sendManual() {
   $('speedValue').textContent = $('speed').value;
   $('vibrationValue').textContent = $('vibration').value;
+  syncPad();
   if (!manualAllowed()) return;
+  capture();
   return controller.drive({ side: manualState.side, speed: Number($('speed').value), vibration: Number($('vibration').value) });
+}
+
+// Mando táctil: a lo ancho el giro y a lo alto la vibración, dentro de los topes. Es otra forma de mover
+// los dos mandos de debajo.
+let padPointer = null;
+function syncPad() {
+  for (const [id, name] of [['speed', '--x'], ['vibration', '--y']]) {
+    $('pad').style.setProperty(name, $(id).value / ($(id).max || 1));
+  }
+}
+
+function movePad(event) {
+  if (!manualAllowed() || event.pointerId !== padPointer) return;
+  const box = $('pad').getBoundingClientRect();
+  const along = (distance, size) => {
+    const part = clamp((distance - 16) / (size - 32), 0, 1);
+    return part < 0.04 ? 0 : part; // junto al borde es cero
+  };
+  if (manualState.side !== 'right') $('speed').value = Math.round(along(event.clientX - box.left, box.width) * settings.limits.speed);
+  $('vibration').value = Math.round(along(box.bottom - event.clientY, box.height) * settings.limits.vibration);
+  return sendManual();
+}
+
+// ───── Grabar lo que se hace a mano ─────
+let record = null; // { start, events, timer } mientras se graba
+const recordedAt = () => (Date.now() - record.start) / 1000;
+
+function capture() {
+  record?.events.push({
+    t: recordedAt(), side: manualState.side, speed: Number($('speed').value), vibration: Number($('vibration').value),
+    suction: manualState.suction, mode: manualState.mode,
+  });
+}
+
+function showRecording() {
+  $('record').textContent = record ? `Terminar y guardar (${clock(recordedAt())})` : 'Grabar como ritmo';
+  $('record').setAttribute('aria-pressed', String(record !== null));
+}
+
+// Cierra la grabación y la guarda en Ritmos. Devuelve el aviso, o nada si no se estaba grabando.
+function endRecording() {
+  if (!record) return '';
+  const end = recordedAt();
+  const { events, timer } = record;
+  record = null;
+  clearInterval(timer);
+  showRecording();
+  const steps = recording(events, end);
+  if (!steps.length) return 'No se ha grabado nada: mueve algún mando mientras grabas.';
+  let number = 1;
+  while (library.mine.some(r => r.name === `Grabación ${number}`)) number += 1;
+  saveLibrary(saveRhythm(library, `Grabación ${number}`, formatRhythm(steps)));
+  renderRhythms();
+  return `Guardado en Ritmos: Grabación ${number}.`;
+}
+
+function toggleRecording() {
+  if (record) { say(endRecording()); return; }
+  if (!manualAllowed()) return;
+  record = { start: Date.now(), events: [], timer: setInterval(showRecording, 500) };
+  capture();
+  showRecording();
+  status('Grabando: mueve los mandos. Al terminar se guarda en Ritmos.');
 }
 
 // ───── Pantalla ─────
@@ -970,6 +1025,7 @@ function choice(container, action) {
 function refresh() {
   const connected = controller !== null;
   const busy = activity !== null;
+  document.body.classList.toggle('off', !connected);
   $('connect').textContent = connected ? 'Conectado' : device ? 'Reconectar' : 'Conectar';
   $('connect').disabled = connected;
 
@@ -986,12 +1042,12 @@ function refresh() {
     node.classList.toggle('on', mine);
     const start = node.querySelector('.play');
     start.textContent = mine ? 'Detener' : 'Empezar';
-    start.disabled = !connected || subtitles.busy();
+    start.disabled = !connected;
   }
   $('startCustom').textContent = activity?.id === 'custom' ? 'Detener' : 'Empezar a tu medida';
-  $('startCustom').disabled = !connected || subtitles.busy();
+  $('startCustom').disabled = !connected;
   $('playEditor').textContent = activity?.id === 'editor' ? 'Detener' : 'Probar ritmo';
-  $('playEditor').disabled = !connected || subtitles.busy();
+  $('playEditor').disabled = !connected;
 
   const from = source();
   press('sources', from);
@@ -1004,18 +1060,19 @@ function refresh() {
   $('aheadBox').hidden = from === 'mic';
   $('invertBox').hidden = !wantsImage(from);
   $('soundBox').hidden = !wantsSound(from);
-  $('subsBox').hidden = !video;
-  $('subs').textContent = subtitles.busy() ? 'Parar subtítulos' : 'Subtítulos en castellano';
   const following = activity?.type === 'follow';
   $('follow').textContent = following ? 'Dejar de seguir' : 'Seguir';
-  $('follow').disabled = !connected || subtitles.busy() || (!following && from !== 'mic' && !video);
+  $('follow').disabled = !connected || (!following && from !== 'mic' && !video);
 
   $('manualHint').textContent = !connected ? 'Conecta el aparato para usar estos mandos.'
-    : subtitles.busy() ? SUBS_BUSY
     : busy ? `Hay algo en marcha (${activity.title}). Usa los mandos de abajo, o párralo para manejarlo a mano.`
       : 'Se envía mientras mueves cada mando.';
   $('speed').disabled = !manualAllowed() || manualState.side === 'right';
   $('vibration').disabled = !manualAllowed();
+  $('pad').classList.toggle('off', !manualAllowed());
+  $('pad').querySelector('.x').textContent = manualState.side === 'right' ? 'A la derecha el giro es fijo' : 'Giro →';
+  $('record').disabled = !manualAllowed();
+  syncPad();
   press('side', manualState.side);
   press('suction', manualState.suction);
   press('mode', manualState.mode);
@@ -1053,7 +1110,9 @@ function showTab(name) {
 }
 
 // La barra de abajo cambia de alto: la página deja ese hueco para que no tape nada.
-new ResizeObserver(([entry]) => { document.body.style.paddingBottom = `${entry.target.offsetHeight + 24}px`; }).observe($('dock'));
+new ResizeObserver(([entry]) => {
+  if (!stageOpen()) document.body.style.paddingBottom = `${entry.target.offsetHeight + 24}px`;
+}).observe($('dock'));
 
 // ───── Botones ─────
 for (let i = 0; i <= 7; i += 1) {
@@ -1095,7 +1154,6 @@ on('file', 'change', () => {
 on('openLink', 'click', openLink);
 on('closeVideo', 'click', () => { showVideo(null); $('file').value = ''; });
 on('follow', 'click', startFollow);
-on('subs', 'click', toggleSubtitles);
 choice('sources', value => {
   settings.source = value;
   saveSettings();
@@ -1161,15 +1219,31 @@ on('vibration', 'input', sendManual);
 choice('suction', value => {
   if (!manualAllowed()) return;
   manualState.suction = Number(value);
+  capture();
   refresh();
   return controller.setSuction(manualState.suction);
 });
 choice('mode', value => {
   if (!manualAllowed()) return;
   manualState.mode = Number(value);
+  capture();
   refresh();
   return controller.setMode(manualState.mode);
 });
+on('record', 'click', toggleRecording);
+on('pad', 'pointerdown', event => {
+  if (!manualAllowed()) return;
+  event.preventDefault();
+  padPointer = event.pointerId;
+  try { $('pad').setPointerCapture(padPointer); } catch { /* el dedo ya no está */ }
+  return movePad(event);
+});
+on('pad', 'pointermove', movePad);
+for (const type of ['pointerup', 'pointercancel']) {
+  on('pad', type, event => { if (event.pointerId === padPointer) padPointer = null; });
+}
+on('openStage', 'click', openStage);
+on('closeStage', 'click', closeStage);
 
 for (const [id, key] of [['limitSpeed', 'speed'], ['limitVibration', 'vibration'], ['limitSuction', 'suction']]) {
   on(id, 'input', () => {
@@ -1184,6 +1258,7 @@ for (const [id, key] of [['limitSpeed', 'speed'], ['limitVibration', 'vibration'
     if (manualAllowed()) {
       if (manualState.suction > settings.limits.suction) {
         manualState.suction = settings.limits.suction;
+        capture();
         pending.push(controller.setSuction(manualState.suction));
       }
       if (before !== `${$('speed').value},${$('vibration').value}` && !manualState.mode) pending.push(sendManual());
@@ -1224,7 +1299,6 @@ renderSessions();
 renderRhythms();
 showTab(TABS.includes(load('tab')) ? load('tab') : 'video');
 refresh();
-if (load(SUBS_STEP)) {
-  say(`La última vez la app se cerró preparando subtítulos (al ${load(SUBS_STEP)}).`);
-  store(SUBS_STEP, '');
-}
+// Los subtítulos se quitaron: se libera lo que dejaron descargado en el iPhone (unos 165 MB).
+globalThis.caches?.delete('transformers-cache').catch(() => {});
+store('subs-step', '');

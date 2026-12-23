@@ -899,3 +899,53 @@ export function createController(write) {
     },
   };
 }
+
+// Lo que el aparato está haciendo, deducido de lo que se le envía, para dibujarlo en la pantalla.
+export const IDLE_STATE = Object.freeze({ speed: 0, turn: null, vibration: 0, suction: 0, mode: 0 });
+export function deviceState(state, bytes) {
+  const [, command, second, , value, vibration] = bytes;
+  if (command === 0x03) {
+    return { ...state, speed: second, turn: second > 0 ? 'left' : null, vibration, mode: second > 0 ? 0 : state.mode };
+  }
+  if (command === 0x0d) return { ...state, suction: value };
+  if (second === 0x02) return { ...state, turn: 'right', speed: 0, mode: 0 };
+  if (second === 0x01) return { ...state, mode: value, turn: null, speed: 0 };
+  return { ...state, mode: 0, turn: state.turn === 'right' ? null : state.turn };
+}
+
+// Convierte lo hecho a mano en los pasos de un ritmo. «events» son los cambios ({ t en segundos, side,
+// speed, vibration, suction, mode }) y «end» el segundo en que se dejó de grabar. Se mira cada medio
+// segundo, para que arrastrar el dedo deje escalones y no cientos de trozos diminutos.
+export function recording(events, end, { slot = 0.5, most = 200 } = {}) {
+  if (!events.length) return [];
+  const start = events[0].t;
+  const size = Math.max(slot, (end - start) / most);
+  const stepAt = event => {
+    const [kind, value] = event.mode > 0 ? ['mode', event.mode]
+      : event.side === 'right' ? ['right', 0]
+        : event.speed > 0 ? ['speed', event.speed] : ['pause', 0];
+    return { kind, value, vibration: event.vibration, suction: event.suction };
+  };
+  const alike = (a, b) => a.kind === b.kind && a.suction === b.suction && Math.abs(a.vibration - b.vibration) < 12
+    && (a.kind === 'mode' ? a.value === b.value : Math.abs(a.value - b.value) < 8);
+  const idle = step => step.kind === 'pause' && step.vibration === 0 && step.suction === 0;
+
+  const runs = [];
+  let next = 0;
+  const count = Math.max(0, Math.round((end - start) / size));
+  for (let i = 1; i <= count; i += 1) {
+    while (next + 1 < events.length && events[next + 1].t <= start + i * size) next += 1;
+    const step = stepAt(events[next]);
+    if (runs.length && alike(runs.at(-1).step, step)) runs.at(-1).slots += 1;
+    else runs.push({ step, slots: 1 });
+  }
+  while (runs.length && idle(runs[0].step)) runs.shift();
+  while (runs.length && idle(runs.at(-1).step)) runs.pop();
+
+  // Un paso no puede pasar de 60 segundos: lo más largo se reparte en trozos iguales.
+  return runs.flatMap(({ step, slots }) => {
+    const seconds = Math.round(slots * size * 10) / 10;
+    const parts = Math.ceil(seconds / 60);
+    return Array.from({ length: parts }, () => ({ ...step, seconds: Math.round(seconds / parts * 10) / 10 }));
+  });
+}
