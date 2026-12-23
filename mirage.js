@@ -93,10 +93,15 @@ export const sessions = {
 export const DEFAULT_LIMITS = { speed: 140, vibration: 255, suction: 7 };
 
 // Mandos en directo sobre un paso: la intensidad (1 = como está escrito) escala giro y vibración,
-// la succión se puede fijar, y nada pasa de los topes.
-export function shapeStep(step, { intensity = 1, suction = null, limits = DEFAULT_LIMITS } = {}) {
+// la succión se puede fijar, y nada pasa de los topes. Con «boost» (A tope) todo va al tope, y las
+// pausas también giran; el sentido y los modos del aparato se quedan como estaban.
+export function shapeStep(step, { intensity = 1, suction = null, limits = DEFAULT_LIMITS, boost = false } = {}) {
   const scale = (value, max) => Math.max(0, Math.min(max, Math.round(value * intensity)));
   const result = { ...step };
+  if (boost) {
+    if (step.kind === 'speed' || step.kind === 'pause') Object.assign(result, { kind: 'speed', value: limits.speed });
+    return Object.assign(result, { vibration: limits.vibration, suction: limits.suction });
+  }
   if (step.kind === 'speed' && step.value > 0) result.value = Math.max(1, scale(step.value, limits.speed));
   if (step.vibration !== null) result.vibration = scale(step.vibration, limits.vibration);
   const wanted = suction ?? step.suction;
@@ -616,39 +621,71 @@ export function createController(write) {
   // A mano: lo último pedido, lo que se está enviando y hacia dónde gira.
   let manual = { wanted: null, sending: null, side: 'left', speed: 0, vibration: 0 };
 
-  // Succionar y soltar: la app alterna el nivel pedido y 0. «ms» es lo que dura cada mitad (0 = seguido).
-  const pulse = { ms: 0, level: 0, on: false, timer: null, turn: 0 };
-
-  // Bluetooth no admite dos escrituras a la vez: se envían en fila. «beat» marca las del latido.
+  // Bluetooth no admite dos escrituras a la vez: se envían en fila. «beat» marca las de los latidos.
   function enqueue(bytes, beat = false) {
     const result = queue.then(() => write(bytes, beat));
     queue = result.catch(() => {});
     return result;
   }
 
-  function halt() {
-    pulse.turn += 1;
-    clearTimeout(pulse.timer);
-    pulse.timer = null;
+  // Latido: la app alterna lo pedido y 0. «ms» es lo que dura cada mitad (0 = seguido).
+  function beater(packet) {
+    const beat = { ms: 0, level: 0, on: true, timer: null, turn: 0 };
+    beat.halt = () => {
+      beat.turn += 1;
+      clearTimeout(beat.timer);
+      beat.timer = null;
+    };
+    // El siguiente golpe solo se programa cuando el anterior ha salido: así no se amontonan.
+    const next = () => {
+      const turn = beat.turn;
+      beat.timer = setTimeout(() => {
+        beat.on = !beat.on;
+        enqueue(packet(beat.on ? beat.level : 0), true)
+          .then(() => { if (turn === beat.turn) next(); }, () => { if (turn === beat.turn) beat.halt(); });
+      }, beat.ms);
+    };
+    // Arranca, sigue o corta el latido según lo que haya puesto ahora.
+    beat.start = () => {
+      if (!beat.level || !beat.ms) {
+        beat.halt();
+        beat.on = true;
+      } else if (beat.timer === null) next();
+    };
+    return beat;
   }
 
-  // El siguiente golpe solo se programa cuando el anterior ha salido: así no se amontonan.
-  function beat() {
-    const turn = pulse.turn;
-    pulse.timer = setTimeout(() => {
-      pulse.on = !pulse.on;
-      enqueue(packets.suction(pulse.on ? pulse.level : 0), true)
-        .then(() => { if (turn === pulse.turn) beat(); }, () => { if (turn === pulse.turn) halt(); });
-    }, pulse.ms);
-  }
+  // «Succiona y suelta» y «vibración a golpes». La vibración viaja en la misma orden que el giro a la
+  // izquierda, y girando a la derecha o en un modo del aparato esa orden lo cortaría: ahí vibra seguido.
+  let spin = 0;       // giro a la izquierda que lleva puesto
+  let turning = null; // 'right' o 'mode' mientras no se puede tocar la vibración
+  const suck = beater(level => packets.suction(level));
+  const buzz = beater(level => packets.speed(spin, level));
 
-  // Toda orden de succión pasa por aquí, también la de parar: el latido se corta antes de enviarla.
+  // Todas las órdenes pasan por aquí, también las de parar: los latidos se cortan antes de enviarlas.
   function send(bytes) {
-    if (bytes[1] === 0x0d) {
-      pulse.level = bytes[4];
-      pulse.on = true;
-      if (!pulse.level || !pulse.ms) halt();
-      else if (pulse.timer === null) beat();
+    const [, command, second, , value, vibration] = bytes;
+    if (command === 0x0d) {
+      suck.level = value;
+      suck.on = true;
+      suck.start();
+    } else if (command === 0x03) {
+      spin = second;
+      turning = null;
+      buzz.level = vibration;
+      buzz.start();
+      if (!buzz.on) return enqueue(packets.speed(spin, 0)); // en la mitad callada no se rompe el compás
+    } else if (second) { // derecha o modo del aparato
+      buzz.halt();
+      if (!buzz.on) { // que no se quede callado: la vibración se repone antes de la orden
+        buzz.on = true;
+        enqueue(packets.speed(spin, buzz.level)).catch(() => {});
+      }
+      spin = 0;
+      turning = second === 0x02 ? 'right' : 'mode';
+    } else if (turning === 'right') {
+      turning = null;
+      buzz.start();
     }
     return enqueue(bytes);
   }
@@ -754,10 +791,18 @@ export function createController(write) {
     setSuction: level => send(packets.suction(level)),
     // Cambia la velocidad del «succiona y suelta» sobre la marcha; vale para todo lo que use succión.
     setPulse(ms) {
-      if (ms === pulse.ms) return Promise.resolve();
-      pulse.ms = ms;
-      halt();
-      return pulse.level ? send(packets.suction(pulse.level)) : Promise.resolve();
+      if (ms === suck.ms) return Promise.resolve();
+      suck.ms = ms;
+      suck.halt();
+      return suck.level ? send(packets.suction(suck.level)) : Promise.resolve();
+    },
+    // Lo mismo con la vibración.
+    setThrob(ms) {
+      if (ms === buzz.ms) return Promise.resolve();
+      buzz.ms = ms;
+      buzz.halt();
+      buzz.on = true;
+      return buzz.level && !turning ? send(packets.speed(spin, buzz.level)) : Promise.resolve();
     },
     setMode: mode => send(mode ? packets.mode(mode) : packets.modeStop()),
 
@@ -873,10 +918,11 @@ export function createController(write) {
         }
         const changed = wanted.vibration !== sent.vibration;
         sent.vibration = wanted.vibration;
-        if (step.kind !== 'speed' && (all || step.vibration !== null || changed)) await order(packets.speed(0, sent.vibration));
-        if (step.kind === 'speed') await order(packets.speed(wanted.value, sent.vibration));
-        if (step.kind === 'mode') await order(packets.mode(wanted.value));
-        if (step.kind === 'right') await order(packets.right());
+        if (wanted.kind !== 'speed' && (all || step.vibration !== null || changed)) await order(packets.speed(0, sent.vibration));
+        if (wanted.kind === 'speed') await order(packets.speed(wanted.value, sent.vibration));
+        if (wanted.kind === 'mode') await order(packets.mode(wanted.value));
+        if (wanted.kind === 'right') await order(packets.right());
+        return wanted.kind; // «A tope» convierte una pausa en giro
       };
 
       try {
@@ -902,8 +948,7 @@ export function createController(write) {
               base.vibration = step.vibration ?? base.vibration;
               base.suction = step.suction ?? base.suction;
               task.changed = false;
-              await apply(step, resumed);
-              active = step.kind;
+              active = await apply(step, resumed);
 
               let left = step.seconds * unit;
               let waited = false;
@@ -912,7 +957,7 @@ export function createController(write) {
                   task.changed = true;
                 } else if (task.changed) {
                   task.changed = false;
-                  await apply(step, true);
+                  active = await apply(step, true);
                 } else if (waited && left <= 0) {
                   break;
                 } else {

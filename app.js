@@ -4,8 +4,8 @@ import {
   formatBytes, formatRhythm, FRAME, parseRhythm, presets, profile, readLibrary, removeRhythm, saveRhythm, sessions,
   shapeStep, soundEnvelope, soundLevel, soundRms, surprise, timeline, toggleFavorite, videoSource,
   deviceState, IDLE_STATE, recording,
-} from './mirage.js?v=19';
-import { createRotor } from './rotor.js?v=19';
+} from './mirage.js?v=20';
+import { createRotor } from './rotor.js?v=20';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -28,10 +28,11 @@ function loadObject(key) {
   try { return JSON.parse(load(key) ?? '{}') ?? {}; } catch { return {}; }
 }
 
-const PULSES = [0, 900, 500, 250]; // «succiona y suelta»: seguido, lento, medio y rápido (ms de cada mitad)
+const PULSES = [0, 900, 500, 250]; // «succiona y suelta» y «vibración a golpes»: seguido, lento, medio y rápido (ms de cada mitad)
+const PULSE_NAMES = ['no', 'lento', 'medio', 'rápido'];
 const settings = {
   version: 2, source: 'video-image', imageSensitivity: 3, soundSensitivity: 5, changes: 'compas', autoFollow: false,
-  minutes: 10, lead: 0.6, invert: false, pulse: 0, limits: { ...DEFAULT_LIMITS },
+  minutes: 10, lead: 0.6, invert: false, pulse: 0, throb: 0, limits: { ...DEFAULT_LIMITS },
 };
 {
   const saved = loadObject('settings');
@@ -40,7 +41,7 @@ const settings = {
   if (saved.version !== 2 && saved.changes === 'normales') settings.changes = 'compas';
   for (const key of ['imageSensitivity', 'soundSensitivity', 'minutes', 'lead']) if (Number.isFinite(saved[key])) settings[key] = saved[key];
   settings.invert = saved.invert === true;
-  if (PULSES.includes(saved.pulse)) settings.pulse = saved.pulse;
+  for (const key of ['pulse', 'throb']) if (PULSES.includes(saved[key])) settings[key] = saved[key];
   settings.autoFollow = saved.autoFollow === true;
   for (const key of Object.keys(DEFAULT_LIMITS)) if (Number.isFinite(saved.limits?.[key])) settings.limits[key] = saved.limits[key];
 }
@@ -127,12 +128,12 @@ let activity = null; // lo que está en marcha: ritmo, sesión o seguimiento
 let startToken = 0;
 let wakeLock = null;
 let ticker = null;
-const live = { intensity: 1, suction: null, calmUntil: 0 };
+const live = { intensity: 1, suction: null, calmUntil: 0, boost: false };
 const manualState = { side: 'left', suction: 0, mode: 0 };
 
 const calm = () => Date.now() < live.calmUntil;
 const shape = step => shapeStep(step, {
-  intensity: live.intensity * (calm() ? 0.4 : 1), suction: live.suction, limits: settings.limits,
+  intensity: live.intensity * (calm() ? 0.4 : 1), suction: live.suction, limits: settings.limits, boost: live.boost,
 });
 
 // ───── Dibujo del movimiento ─────
@@ -221,6 +222,7 @@ async function connect() {
       if (controller) showDevice(deviceState(sentState, bytes));
     });
     controller.setPulse(settings.pulse);
+    controller.setThrob(settings.throb);
     say(`Conectado a ${device.name || 'el aparato'}.`);
   } catch (error) {
     // Si no se deja reconectar, la próxima vez se vuelve a buscar en la lista.
@@ -250,7 +252,9 @@ function lost() {
 
 // ───── Lo que está en marcha ─────
 function resetLive() {
-  Object.assign(live, { intensity: 1, suction: null, calmUntil: 0 });
+  Object.assign(live, { intensity: 1, suction: null, calmUntil: 0, boost: false });
+  boostPointer = null;
+  $('boost').setAttribute('aria-pressed', 'false');
 }
 
 // Quita la actividad de la pantalla. No envía nada al aparato.
@@ -379,6 +383,7 @@ function showLive() {
   if (head && activity.length) head.style.left = `${clamp(activity.elapsed / activity.length, 0, 1) * 100}%`;
   const left = Math.ceil((live.calmUntil - Date.now()) / 1000);
   $('calm').textContent = calm() ? `Calma ${left} s` : 'Calma';
+  $('boost').setAttribute('aria-pressed', String(live.boost));
   $('intensity').textContent = `${Math.round(live.intensity * 100)} %`;
   $('liveSuction').textContent = live.suction === null ? 'Succión auto' : `Succión ${live.suction}`;
   if (stageOpen()) rotor.redraw(); // el anillo de avance
@@ -405,6 +410,31 @@ function nudge(delta) {
   controller?.refresh();
   showLive();
 }
+
+// «A tope»: dura lo que dure el dedo en el botón.
+let boostPointer = null;
+function setBoost(on) {
+  if (live.boost === on) return;
+  live.boost = on;
+  controller?.refresh();
+  showLive();
+}
+
+// «Succionar y soltar» (pulse) y «Vibración a golpes» (throb): se cambian en «A mano» y abajo.
+function showBeats() {
+  for (const [id, name, key] of [['livePulse', 'Soltar', 'pulse'], ['liveThrob', 'Golpes', 'throb']]) {
+    press(key, settings[key]);
+    $(id).textContent = `${name}: ${PULSE_NAMES[PULSES.indexOf(settings[key])]}`;
+    $(id).setAttribute('aria-pressed', String(settings[key] > 0));
+  }
+}
+function setBeat(key, ms) {
+  settings[key] = ms;
+  saveSettings();
+  showBeats();
+  return key === 'pulse' ? controller?.setPulse(ms) : controller?.setThrob(ms);
+}
+const nextBeat = key => setBeat(key, PULSES[(PULSES.indexOf(settings[key]) + 1) % PULSES.length]);
 
 function nudgeSuction(delta) {
   const now = live.suction ?? activity?.suction ?? 0;
@@ -1139,6 +1169,23 @@ on('calm', 'click', () => {
   controller?.refresh();
   showLive();
 });
+on('boost', 'pointerdown', event => {
+  if (!activity) return;
+  event.preventDefault();
+  boostPointer = event.pointerId;
+  try { $('boost').setPointerCapture(boostPointer); } catch { /* el dedo ya no está */ }
+  setBoost(true);
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  on('boost', type, event => {
+    if (event.pointerId !== boostPointer) return;
+    boostPointer = null;
+    setBoost(false);
+  });
+}
+on('boost', 'contextmenu', event => event.preventDefault());
+on('livePulse', 'click', () => nextBeat('pulse'));
+on('liveThrob', 'click', () => nextBeat('throb'));
 on('next', 'click', () => {
   const phase = activity?.phases?.[currentPhase() + 1];
   if (!phase) return status('Ya es la última fase.');
@@ -1227,12 +1274,8 @@ choice('suction', value => {
   refresh();
   return controller.setSuction(manualState.suction);
 });
-choice('pulse', value => {
-  settings.pulse = Number(value);
-  saveSettings();
-  press('pulse', settings.pulse);
-  return controller?.setPulse(settings.pulse);
-});
+choice('pulse', value => setBeat('pulse', Number(value)));
+choice('throb', value => setBeat('throb', Number(value)));
 choice('mode', value => {
   if (!manualAllowed()) return;
   manualState.mode = Number(value);
@@ -1303,7 +1346,7 @@ for (const tab of document.querySelectorAll('[role=tab]')) tab.addEventListener(
 
 $('version').textContent = `Versión ${new URL(import.meta.url).searchParams.get('v')}`;
 showSettings();
-press('pulse', settings.pulse);
+showBeats();
 loadCustom();
 showCustom();
 renderSessions();

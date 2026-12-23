@@ -159,6 +159,9 @@
     #openStage svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     #live .strip { height: 30px; margin-top: 4px; }
     #live .row button { min-height: 40px; padding: 0 6px; font-size: 14px; }
+    #live .row button[aria-pressed="true"] { background: var(--strong); color: var(--on-strong); }
+    #boost { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    #live .row #boost[aria-pressed="true"] { background: var(--stop); color: #fff; }
     .stepper { display: flex; align-items: center; gap: 2px; background: var(--raised); border-radius: 14px; padding: 2px; }
     #dock .stepper button { background: transparent; min-height: 40px; width: 40px; padding: 0; font-size: 22px; }
     .stepper output { min-width: 4.6em; text-align: center; font: 700 13px/1.2 var(--round); font-variant-numeric: tabular-nums; }
@@ -394,6 +397,14 @@
           <input id="speed" type="range" min="0" max="255" value="0">
           <label class="slider" for="vibration">Vibración <b id="vibrationValue">0</b></label>
           <input id="vibration" type="range" min="0" max="255" value="0">
+          <p class="hint">Vibración a golpes</p>
+          <div id="throb" class="choice" role="group" aria-label="Vibración a golpes">
+            <button data-value="0">No</button>
+            <button data-value="900">Lento</button>
+            <button data-value="500">Medio</button>
+            <button data-value="250">Rápido</button>
+          </div>
+          <p class="hint">Vale también en ritmos, sesiones y vídeo. Con el giro a la derecha o un modo del aparato vibra seguido.</p>
           <p class="hint">Succión</p>
           <div id="suction" class="choice" role="group" aria-label="Succión"></div>
           <p class="hint">Succionar y soltar</p>
@@ -467,6 +478,11 @@
           <button id="suctionMore" aria-label="Más succión">+</button>
         </div>
         <button id="calm" class="grow">Calma</button>
+        <button id="boost" class="grow" aria-pressed="false">A tope</button>
+      </div>
+      <div class="row">
+        <button id="livePulse" class="grow" aria-label="Succionar y soltar"></button>
+        <button id="liveThrob" class="grow" aria-label="Vibración a golpes"></button>
         <button id="next" class="grow">Siguiente fase</button>
       </div>
     </div>
@@ -488,6 +504,6 @@
     </nav>
   </div>
 
-  <script type="module" src="./app.js?v=19"></script>
+  <script type="module" src="./app.js?v=20"></script>
 </body>
 </html>
