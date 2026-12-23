@@ -396,6 +396,14 @@
           <input id="vibration" type="range" min="0" max="255" value="0">
           <p class="hint">Succión</p>
           <div id="suction" class="choice" role="group" aria-label="Succión"></div>
+          <p class="hint">Succionar y soltar</p>
+          <div id="pulse" class="choice" role="group" aria-label="Succionar y soltar">
+            <button data-value="0">No</button>
+            <button data-value="900">Lento</button>
+            <button data-value="500">Medio</button>
+            <button data-value="250">Rápido</button>
+          </div>
+          <p class="hint">Vale para todo lo que use succión, también ritmos y sesiones.</p>
           <p class="hint">Modo del aparato (0 lo apaga)</p>
           <div id="mode" class="choice" role="group" aria-label="Modo del aparato"></div>
         </div>
@@ -480,6 +488,6 @@
     </nav>
   </div>
 
-  <script type="module" src="./app.js?v=18"></script>
+  <script type="module" src="./app.js?v=19"></script>
 </body>
 </html>

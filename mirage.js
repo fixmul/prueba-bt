@@ -616,11 +616,41 @@ export function createController(write) {
   // A mano: lo último pedido, lo que se está enviando y hacia dónde gira.
   let manual = { wanted: null, sending: null, side: 'left', speed: 0, vibration: 0 };
 
-  // Bluetooth no admite dos escrituras a la vez: se envían en fila.
-  function send(bytes) {
-    const result = queue.then(() => write(bytes));
+  // Succionar y soltar: la app alterna el nivel pedido y 0. «ms» es lo que dura cada mitad (0 = seguido).
+  const pulse = { ms: 0, level: 0, on: false, timer: null, turn: 0 };
+
+  // Bluetooth no admite dos escrituras a la vez: se envían en fila. «beat» marca las del latido.
+  function enqueue(bytes, beat = false) {
+    const result = queue.then(() => write(bytes, beat));
     queue = result.catch(() => {});
     return result;
+  }
+
+  function halt() {
+    pulse.turn += 1;
+    clearTimeout(pulse.timer);
+    pulse.timer = null;
+  }
+
+  // El siguiente golpe solo se programa cuando el anterior ha salido: así no se amontonan.
+  function beat() {
+    const turn = pulse.turn;
+    pulse.timer = setTimeout(() => {
+      pulse.on = !pulse.on;
+      enqueue(packets.suction(pulse.on ? pulse.level : 0), true)
+        .then(() => { if (turn === pulse.turn) beat(); }, () => { if (turn === pulse.turn) halt(); });
+    }, pulse.ms);
+  }
+
+  // Toda orden de succión pasa por aquí, también la de parar: el latido se corta antes de enviarla.
+  function send(bytes) {
+    if (bytes[1] === 0x0d) {
+      pulse.level = bytes[4];
+      pulse.on = true;
+      if (!pulse.level || !pulse.ms) halt();
+      else if (pulse.timer === null) beat();
+    }
+    return enqueue(bytes);
   }
 
   // Intenta las tres paradas aunque falle alguna.
@@ -722,6 +752,13 @@ export function createController(write) {
       return state.sending;
     },
     setSuction: level => send(packets.suction(level)),
+    // Cambia la velocidad del «succiona y suelta» sobre la marcha; vale para todo lo que use succión.
+    setPulse(ms) {
+      if (ms === pulse.ms) return Promise.resolve();
+      pulse.ms = ms;
+      halt();
+      return pulse.level ? send(packets.suction(pulse.level)) : Promise.resolve();
+    },
     setMode: mode => send(mode ? packets.mode(mode) : packets.modeStop()),
 
     // Sigue un nivel de movimiento hasta que se llame a stop(). «read» da, en cada vuelta, un número de 0 a 1

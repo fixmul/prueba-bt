@@ -4,8 +4,8 @@ import {
   formatBytes, formatRhythm, FRAME, parseRhythm, presets, profile, readLibrary, removeRhythm, saveRhythm, sessions,
   shapeStep, soundEnvelope, soundLevel, soundRms, surprise, timeline, toggleFavorite, videoSource,
   deviceState, IDLE_STATE, recording,
-} from './mirage.js?v=18';
-import { createRotor } from './rotor.js?v=18';
+} from './mirage.js?v=19';
+import { createRotor } from './rotor.js?v=19';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -28,9 +28,10 @@ function loadObject(key) {
   try { return JSON.parse(load(key) ?? '{}') ?? {}; } catch { return {}; }
 }
 
+const PULSES = [0, 900, 500, 250]; // «succiona y suelta»: seguido, lento, medio y rápido (ms de cada mitad)
 const settings = {
   version: 2, source: 'video-image', imageSensitivity: 3, soundSensitivity: 5, changes: 'compas', autoFollow: false,
-  minutes: 10, lead: 0.6, invert: false, limits: { ...DEFAULT_LIMITS },
+  minutes: 10, lead: 0.6, invert: false, pulse: 0, limits: { ...DEFAULT_LIMITS },
 };
 {
   const saved = loadObject('settings');
@@ -39,6 +40,7 @@ const settings = {
   if (saved.version !== 2 && saved.changes === 'normales') settings.changes = 'compas';
   for (const key of ['imageSensitivity', 'soundSensitivity', 'minutes', 'lead']) if (Number.isFinite(saved[key])) settings[key] = saved[key];
   settings.invert = saved.invert === true;
+  if (PULSES.includes(saved.pulse)) settings.pulse = saved.pulse;
   settings.autoFollow = saved.autoFollow === true;
   for (const key of Object.keys(DEFAULT_LIMITS)) if (Number.isFinite(saved.limits?.[key])) settings.limits[key] = saved.limits[key];
 }
@@ -208,8 +210,9 @@ async function connect() {
     } catch (error) {
       log(`Sin respuestas del aparato: ${error.message}`);
     }
-    controller = createController(async bytes => {
-      if (controller) addLog('tx', formatBytes(bytes)); // tras perder la conexión no se apunta nada
+    controller = createController(async (bytes, beat) => {
+      // Tras perder la conexión no se apunta nada; los golpes del «succiona y suelta» llenarían el registro.
+      if (controller && !beat) addLog('tx', formatBytes(bytes));
       if (control.properties?.writeWithoutResponse && control.writeValueWithoutResponse) {
         await control.writeValueWithoutResponse(bytes);
       } else {
@@ -217,6 +220,7 @@ async function connect() {
       }
       if (controller) showDevice(deviceState(sentState, bytes));
     });
+    controller.setPulse(settings.pulse);
     say(`Conectado a ${device.name || 'el aparato'}.`);
   } catch (error) {
     // Si no se deja reconectar, la próxima vez se vuelve a buscar en la lista.
@@ -1223,6 +1227,12 @@ choice('suction', value => {
   refresh();
   return controller.setSuction(manualState.suction);
 });
+choice('pulse', value => {
+  settings.pulse = Number(value);
+  saveSettings();
+  press('pulse', settings.pulse);
+  return controller?.setPulse(settings.pulse);
+});
 choice('mode', value => {
   if (!manualAllowed()) return;
   manualState.mode = Number(value);
@@ -1293,6 +1303,7 @@ for (const tab of document.querySelectorAll('[role=tab]')) tab.addEventListener(
 
 $('version').textContent = `Versión ${new URL(import.meta.url).searchParams.get('v')}`;
 showSettings();
+press('pulse', settings.pulse);
 loadCustom();
 showCustom();
 renderSessions();
