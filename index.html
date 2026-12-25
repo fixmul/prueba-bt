@@ -3,208 +3,229 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#4a1129">
   <title>Control</title>
   <style>
-    /* Color = movimiento: coral gira a la izquierda, cian a la derecha, rosa vibra, violeta succiona. */
+    /* Color = movimiento: coral gira a la izquierda, azul a la derecha, rosa vibra, violeta succiona. */
     :root {
-      color-scheme: light dark;
-      --bg: #f3f1fc; --surface: #ffffff; --raised: #e8e4f8; --line: #d3cdee;
-      --text: #1c1842; --muted: #615b8c; --strong: #231d55; --on-strong: #ffffff;
-      --left: #d4541c; --right: #0879b8; --vib: #c81d70; --suc: #6b44d6; --stop: #d31f3c; --good: #14794c;
-      --round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
-      --num: "Avenir Next Condensed", Bahnschrift, "Arial Narrow", sans-serif;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #100e26; --surface: #1b1840; --raised: #29245c; --line: #3b3580;
-        --text: #f3f0ff; --muted: #a9a3d6; --strong: #f3f0ff; --on-strong: #17143a;
-        --left: #ff8a5b; --right: #4fd1ff; --vib: #ff4fa3; --suc: #b99bff; --stop: #f22e4c; --good: #5fe0a0;
-      }
+      color-scheme: dark;
+      --bg: #3a0d20; --deep: #2a0817; --surface: #48132a; --raised: #5c1b36; --line: #7d3751;
+      --text: #ffe7d9; --muted: #dcaaa3; --ink: #3a0d20;
+      --left: #ff9a76; --right: #9fb8ff; --vib: #ff6f91; --suc: #e6b0ff; --stop: #ec2c43; --good: #9fe3b4;
+      --head: "Hoefler Text", Constantia, Georgia, serif;
+      --body: "Avenir Next", -apple-system, "Segoe UI", system-ui, sans-serif;
+      --edge: 18px;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 "Avenir Next", -apple-system, "Segoe UI", system-ui, sans-serif; }
+    html { background: var(--deep); }
+    body { margin: 0; color: var(--text); font: 16px/1.45 var(--body); font-variant-numeric: lining-nums tabular-nums; }
+    body::before { content: ""; position: fixed; z-index: -1; inset: 0; background: linear-gradient(#4a1129, var(--deep)); }
     [hidden] { display: none !important; }
-    .page { max-width: 520px; margin: 0 auto; padding: 0 14px; }
+    .page { max-width: 520px; margin: 0 auto; padding: 0 var(--edge); }
 
-    /* Cabecera: conectado, el aparato en pequeño; sin conectar, en grande y con el botón debajo */
-    header { display: flex; align-items: center; gap: 12px; padding: calc(env(safe-area-inset-top) + 10px) 0 6px; }
-    #miniRotor { flex: none; width: 54px; height: 54px; }
+    /* Cabecera: conectado, una línea; sin conectar, el nombre y el botón a lo ancho */
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: calc(env(safe-area-inset-top) + 10px) 0 4px; }
+    #miniRotor { flex: none; width: 44px; height: 44px; }
     .who { flex: 1; min-width: 0; }
-    h1 { font: 700 22px/1.2 var(--round); margin: 0; }
-    #status { margin: 2px 0 0; font-size: 13px; color: var(--muted); min-height: 2.9em; }
-    body.off header { flex-direction: column; text-align: center; gap: 8px; }
-    body.off #miniRotor { width: 148px; height: 148px; }
-    body.off .who { flex: none; }
-    body.off h1 { font-size: 28px; }
-    body.off #status { min-height: 0; }
-    body.off #connect { align-self: stretch; min-height: 54px; font-size: 18px; }
+    h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; font: 400 34px/1.1 var(--head); }
+    #status { margin: 0; font-size: 14px; line-height: 1.3; color: var(--muted); }
+    #stopTop { flex: none; min-height: 40px; border-radius: 20px; font-size: 14px; }
+    body.off #miniRotor { width: 76px; height: 76px; }
+    body.off h1 { position: static; width: auto; height: auto; clip-path: none; }
+    body.off #status { margin-top: 2px; }
+    #connect { flex: 1 0 100%; margin: 8px 0 4px; }
 
-    h2 { font: 700 19px/1.3 var(--round); margin: 22px 0 8px; }
-    h2:first-child { margin-top: 8px; }
+    h2 { font: 400 30px/1.15 var(--head); margin: 30px 0 10px; }
+    h2:first-child { margin-top: 12px; }
     .hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
 
     button, select, input[type=url], input[type=text], textarea {
-      font: inherit; color: var(--text); background: var(--raised); border: 1px solid transparent; border-radius: 14px;
+      font: inherit; color: var(--text); background: var(--raised); border: 1.5px solid transparent; border-radius: 23px;
     }
-    button { min-height: 46px; padding: 0 14px; font-weight: 600; cursor: pointer; }
-    button:active:not(:disabled) { filter: brightness(1.2); }
-    select, input[type=url], input[type=text] { min-height: 46px; padding: 0 12px; width: 100%; min-width: 0; }
-    textarea { width: 100%; padding: 10px; font: 15px/1.4 ui-monospace, monospace; }
-    button.main { background: var(--strong); color: var(--on-strong); }
-    button.wide { width: 100%; margin-top: 10px; }
-    button.big { min-height: 60px; border-radius: 18px; font: 700 19px var(--round); }
+    button { min-height: 46px; padding: 0 16px; font-weight: 600; cursor: pointer; }
+    button:active:not(:disabled) { filter: brightness(1.15); }
+    select, input[type=url], input[type=text] { min-height: 46px; padding: 0 16px; width: 100%; min-width: 0; }
+    ::placeholder { color: var(--muted); opacity: 1; }
+    textarea { width: 100%; padding: 12px; border-radius: 16px; font: 15px/1.4 ui-monospace, monospace; }
+    button.main { background: var(--text); color: var(--ink); }
+    button.wide { width: 100%; margin-top: 12px; }
+    button.big { min-height: 58px; border-radius: 29px; font: 400 23px var(--head); }
     button.quiet { background: transparent; border-color: var(--line); }
-    button:disabled, select:disabled, input:disabled, textarea:disabled { opacity: .4; cursor: default; }
-    button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid var(--right); outline-offset: 2px; }
-    #connect { flex: none; }
+    button.small { min-height: 42px; font-size: 14px; }
+    button:disabled, select:disabled, input:disabled, textarea:disabled { opacity: .45; cursor: default; }
+    :is(button, input, select, textarea, summary, .col):focus-visible { outline: 3px solid var(--right); outline-offset: 2px; }
 
-    .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+    .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
     .row > .grow { flex: 1; min-width: 0; }
-    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .block { background: var(--surface); border-radius: 20px; padding: 14px; margin-top: 10px; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .block { background: var(--surface); border-radius: 26px; padding: 16px; margin-top: 12px; }
     .block > :first-child { margin-top: 0; }
 
     /* Fila de opciones: una elegida cada vez */
-    .choice { display: flex; gap: 4px; padding: 4px; background: var(--raised); border-radius: 16px; margin-top: 8px; }
-    .choice button { flex: 1; min-width: 0; min-height: 40px; padding: 0 3px; background: transparent; color: var(--muted); border-radius: 12px; font-size: 14px; }
-    .choice button[aria-pressed="true"] { background: var(--strong); color: var(--on-strong); }
-    .block .choice { background: var(--bg); }
-    #side button[aria-pressed="true"] { color: var(--on-strong); }
+    .choice { display: flex; gap: 2px; padding: 4px; background: var(--deep); border-radius: 24px; margin-top: 8px; }
+    .choice button { flex: 1; min-width: 0; min-height: 40px; padding: 0 2px; background: transparent; color: var(--muted); border-radius: 20px; font-size: 14px; }
+    .choice button[aria-pressed="true"] { background: var(--text); color: var(--ink); }
     #side button[data-value="left"][aria-pressed="true"] { background: var(--left); }
     #side button[data-value="right"][aria-pressed="true"] { background: var(--right); }
 
-    label.slider { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 12px; font-size: 14px; }
-    label.slider b { font: 600 18px/1 var(--num); font-variant-numeric: tabular-nums; }
-    input[type=range] { width: 100%; height: 38px; margin: 0; accent-color: var(--strong); }
+    label.slider { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 14px; font-size: 14px; }
+    label.slider b { font: 400 21px/1 var(--head); }
+    input[type=range] { width: 100%; height: 38px; margin: 0; accent-color: var(--text); }
     #speed, #limitSpeed, #cMinSpeed, #cMaxSpeed { accent-color: var(--left); }
     #vibration, #limitVibration, #cMinVibration, #cMaxVibration { accent-color: var(--vib); }
-    #limitSuction, #cMinSuction, #cMaxSuction { accent-color: var(--suc); }
+    #pulse, #limitSuction, #cMinSuction, #cMaxSuction { accent-color: var(--suc); }
     label.check { display: flex; gap: 10px; align-items: center; margin-top: 14px; font-size: 14px; }
-    label.check input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--strong); }
-    summary { font: 700 16px var(--round); cursor: pointer; min-height: 28px; }
+    label.check input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--text); }
+    summary { font: 400 20px var(--head); cursor: pointer; min-height: 28px; }
 
-    /* Dibujo del movimiento: izquierda hacia arriba, derecha hacia abajo */
-    .strip { position: relative; height: 46px; margin-top: 8px; }
-    .strip svg { display: block; width: 100%; height: 100%; }
-    .strip .axis { fill: var(--line); }
-    .strip .l { fill: var(--left); }
-    .strip .r { fill: var(--right); }
-    .strip .head { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); border-radius: 2px; }
-    .key { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 6px; }
-    .key span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; background: var(--left); }
-    .key span + span::before { background: var(--right); }
+    /* La cinta: su ancho es la fuerza; el color, el sentido; el hueco oscuro del centro, la succión */
+    .strip { position: relative; height: 64px; margin-top: 10px; }
+    .strip svg, .ribbon svg { display: block; width: 100%; height: 100%; overflow: visible; }
+    .strip .head { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; background: var(--text); border-radius: 2px; }
+    .key { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted); margin: 14px 0 0; }
+    .key span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: var(--left); }
+    .key span:nth-child(2)::before { background: var(--right); }
+    .key span:nth-child(3)::before { background: var(--deep); box-shadow: inset 0 0 0 2px var(--left); }
 
-    /* Tarjetas de ritmos y sesiones */
-    .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .cards.one { grid-template-columns: 1fr; }
-    .card { display: flex; flex-direction: column; background: var(--surface); border-radius: 20px; padding: 12px; border: 2px solid transparent; min-width: 0; }
-    .card.on { border-color: var(--left); box-shadow: 0 0 22px -4px var(--left); }
-    .card .title { display: flex; justify-content: space-between; align-items: flex-start; gap: 4px; }
-    .card h3 { font: 700 17px/1.3 var(--round); margin: 0; overflow-wrap: anywhere; }
-    .cards.one .card h3 { font-size: 20px; }
-    .card p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
-    .card .strip { margin-top: auto; padding-top: 8px; height: 52px; }
-    .cards.one .card .strip { height: 66px; }
-    .card .row { gap: 6px; }
-    .card .row button { min-height: 42px; padding: 0 8px; }
-    @media (max-width: 359px) { .cards { grid-template-columns: 1fr; } }
-    button.star { flex: none; min-height: 32px; width: 32px; padding: 0; margin: -4px -4px 0 0; background: transparent; color: var(--muted); font-size: 20px; line-height: 1; }
-    button.star[aria-pressed="true"] { color: var(--left); }
-    button.small { min-height: 42px; padding: 0 12px; font-size: 14px; }
+    /* Ritmos y sesiones: uno grande cada vez, se pasa con el dedo */
+    .top { display: flex; justify-content: space-between; align-items: baseline; }
+    .count { font-size: 14px; color: var(--muted); }
+    .reel { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 12px calc(-1 * var(--edge)) 0; padding: 0 calc(50% - 125px + var(--edge)); overscroll-behavior-x: contain; }
+    .reel::-webkit-scrollbar { display: none; }
+    .card { flex: none; width: 250px; scroll-snap-align: center; scroll-snap-stop: always; text-align: center; opacity: .3; transition: opacity .2s; }
+    .card.now { opacity: 1; }
+    .ribbon { height: clamp(110px, calc(100vh - 500px), 430px); overflow: hidden; }
+    #sessionReel .ribbon { height: clamp(150px, 34vh, 380px); }
+    .card h3 { font: 400 40px/1.1 var(--head); margin: 14px -30px 0; overflow-wrap: anywhere; }
+    .card p { margin: 6px -20px 0; font-size: 15px; color: var(--muted); min-height: 1.45em; }
+    .card:not(.now) :is(h3, p) { visibility: hidden; }
+    .go { display: grid; grid-template-columns: 58px 1fr; gap: 10px; margin-top: 16px; }
+    .go.edits { grid-template-columns: 58px 1fr 84px; }
+    .go button { min-height: 58px; border-radius: 29px; padding: 0; }
+    .go .star { font-size: 24px; line-height: 1; color: var(--muted); }
+    .go .star[aria-pressed="true"] { color: var(--left); }
+    .names { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 4px; margin-top: 18px; }
+    .names button { min-height: 44px; padding: 0 9px; background: transparent; color: var(--muted); font: 400 19px var(--head); }
+    .names button[aria-current="true"] { color: var(--text); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 6px; }
 
     /* Vídeo */
+    #screen { scroll-margin-top: calc(env(safe-area-inset-top) + 8px); }
     #screen:empty { display: none; }
-    #screen video, #screen iframe { display: block; width: 100%; border: 0; border-radius: 20px; background: #000; }
+    #screen video, #screen iframe { display: block; width: 100%; border: 0; border-radius: 22px; background: #000; }
     #screen video { max-height: 38vh; }
     #screen iframe { aspect-ratio: 16 / 9; }
     #screen iframe.web { aspect-ratio: auto; height: 50vh; }
     .picker { display: block; }
     .picker input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-    .picker span { display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 14px; background: var(--raised); font-weight: 600; }
-    .empty .picker span { min-height: 104px; background: var(--surface); border: 2px dashed var(--line); border-radius: 20px; font: 700 18px var(--round); }
-    #followBar { height: 14px; margin-top: 12px; background: var(--raised); border-radius: 8px; overflow: hidden; }
+    .picker span { display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 26px; background: var(--raised); font-weight: 600; }
+    .picker input:focus-visible + span { outline: 3px solid var(--right); outline-offset: 2px; }
+    .empty .picker span { min-height: 120px; border: 1.5px solid var(--line); background: var(--surface); font: 400 23px var(--head); }
+    #followBar { height: 14px; margin-top: 14px; background: var(--deep); border-radius: 8px; overflow: hidden; }
     #level { height: 100%; width: 0; background: linear-gradient(90deg, var(--left), var(--vib)); transition: width .12s linear; }
 
     /* Mando táctil: a los lados el giro, arriba la vibración */
-    #pad { position: relative; height: 264px; margin-top: 12px; border-radius: 20px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+    #pad { position: relative; height: 264px; margin-top: 12px; border-radius: 22px; background: var(--deep); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
     #pad canvas { position: absolute; inset: 14px; width: calc(100% - 28px); height: calc(100% - 28px); opacity: .5; pointer-events: none; }
-    #pad span { position: absolute; font-size: 12px; color: var(--muted); pointer-events: none; }
-    #pad .x { right: 12px; bottom: 8px; color: var(--left); }
-    #pad .y { left: 12px; top: 8px; color: var(--vib); }
-    #padDot { position: absolute; left: calc(16px + var(--x, 0) * (100% - 32px)); top: calc(16px + (1 - var(--y, 0)) * (100% - 32px)); width: 34px; height: 34px; margin: -17px; border-radius: 50%; border: 3px solid var(--text); background: color-mix(in srgb, var(--vib) 55%, transparent); box-shadow: 0 0 20px var(--vib); pointer-events: none; }
-    #pad.off { opacity: .4; cursor: default; }
+    #pad span { position: absolute; font-size: 13px; pointer-events: none; }
+    #pad .x { right: 14px; bottom: 10px; color: var(--left); }
+    #pad .y { left: 14px; top: 10px; color: var(--vib); }
+    #padDot { position: absolute; left: calc(20px + var(--x, 0) * (100% - 40px)); top: calc(20px + (1 - var(--y, 0)) * (100% - 40px)); width: 40px; height: 40px; margin: -20px; border-radius: 50%; border: 3px solid var(--text); background: var(--vib); pointer-events: none; }
+    #pad.off { opacity: .45; cursor: default; }
     #record[aria-pressed="true"] { background: var(--stop); color: #fff; }
 
     /* Editor de ritmos */
-    .step { background: var(--surface); border-radius: 16px; padding: 10px; margin-top: 8px; }
+    .step { background: var(--surface); border-radius: 22px; padding: 12px; margin-top: 8px; }
     .step .row { margin-top: 0; }
-    .step label.slider { margin-top: 6px; }
-    .step .row button { min-height: 40px; width: 42px; padding: 0; flex: none; }
+    .step label.slider { margin-top: 8px; }
+    .step .row button { min-height: 42px; width: 42px; padding: 0; flex: none; }
 
     /* Registro */
     .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-    #log { margin-top: 8px; height: 40vh; overflow: auto; padding: 8px; background: var(--bg); border-radius: 12px; font: 12px/1.55 ui-monospace, monospace; }
+    #log { margin-top: 8px; height: 40vh; overflow: auto; padding: 10px; background: var(--deep); border-radius: 14px; font: 12px/1.55 ui-monospace, monospace; }
     #log div { white-space: pre-wrap; word-break: break-all; }
     #log .tx { color: var(--muted); }
     #log .rx { color: var(--good); font-weight: 700; }
     #log .note { font-weight: 700; }
 
-    /* Barra fija: lo que está en marcha, los mandos y las secciones */
-    #dock { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; background: var(--surface); border-radius: 24px 24px 0 0; box-shadow: 0 -8px 28px rgb(8 4 30 / .28); padding-bottom: env(safe-area-inset-bottom); }
-    #dock > div, #dock > nav { width: 100%; max-width: 520px; margin: 0 auto; padding: 0 14px; }
-    #live { padding-top: 10px !important; }
-    #openStage { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 0; background: transparent; font: 700 15px var(--round); }
-    #liveTitle { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
-    #liveTime { flex: none; font: 600 18px var(--num); font-variant-numeric: tabular-nums; }
-    #openStage svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    #live .strip { height: 30px; margin-top: 4px; }
-    #live .row button { min-height: 40px; padding: 0 6px; font-size: 14px; }
-    #live .row button[aria-pressed="true"] { background: var(--strong); color: var(--on-strong); }
-    #boost { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-    #live .row #boost[aria-pressed="true"] { background: var(--stop); color: #fff; }
-    .stepper { display: flex; align-items: center; gap: 2px; background: var(--raised); border-radius: 14px; padding: 2px; }
-    #dock .stepper button { background: transparent; min-height: 40px; width: 40px; padding: 0; font-size: 22px; }
-    .stepper output { min-width: 4.6em; text-align: center; font: 700 13px/1.2 var(--round); font-variant-numeric: tabular-nums; }
-    .controls { display: flex; gap: 8px; padding-top: 10px !important; align-items: stretch; }
-    #pause { flex: none; width: 88px; padding: 0; }
-    #stop { flex: 1; min-height: 54px; border-radius: 16px; background: var(--stop); color: #fff; font: 800 18px var(--round); }
-    nav { display: grid; grid-template-columns: repeat(5, 1fr); padding-top: 6px !important; padding-bottom: 6px !important; }
-    nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: transparent; color: var(--muted); min-height: 50px; padding: 0; font-size: 12px; }
-    nav button[aria-selected="true"] { color: var(--text); background: var(--raised); }
-    nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    /* Barra fija: lo que está en marcha, en pequeño, y las secciones */
+    #dock { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; background: linear-gradient(transparent, var(--deep) 16px); padding: 16px 0 env(safe-area-inset-bottom); pointer-events: none; }
+    #dock > * { pointer-events: auto; width: 100%; max-width: 520px; margin: 0 auto; }
+    #mini { display: flex; align-items: center; gap: 6px; padding: 6px; width: calc(100% - 28px); background: var(--raised); border-radius: 30px; }
+    #mini button { flex: none; min-height: 48px; border-radius: 24px; }
+    #mini #openStage { flex: 1; min-width: 0; min-height: 48px; padding: 0 0 0 16px; background: transparent; text-align: left; opacity: 1; }
+    #openStage > * { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    #miniTitle { font: 400 19px/1.25 var(--head); }
+    #miniTime { font-size: 13px; font-weight: 400; color: var(--muted); }
+    #miniPause { width: 48px; padding: 0; background: transparent; }
+    svg.icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+    .stop { background: var(--stop) !important; color: #fff; font-weight: 800; }
+    nav { display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px 10px; }
+    nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: transparent; color: var(--muted); min-height: 50px; padding: 0; font-size: 12px; font-weight: 500; }
+    nav button[aria-selected="true"] { color: var(--text); font-weight: 700; }
 
-    /* Pantalla grande de lo que está en marcha: la misma barra, a pantalla completa */
-    #stage { display: none; }
-    #dock.open { top: 0; overscroll-behavior: contain; display: flex; flex-direction: column; overflow: auto; border-radius: 0; background: radial-gradient(120% 70% at 50% 28%, var(--raised), var(--bg) 70%); padding-bottom: calc(env(safe-area-inset-bottom) + 14px); }
-    #dock.open nav, #dock.open #openStage svg { display: none; }
-    #dock.open > #stage { display: flex; flex: 1; flex-direction: column; min-height: 0; padding-top: calc(env(safe-area-inset-top) + 10px); }
-    #closeStage { align-self: flex-end; }
-    #stageRotor { flex: 1; width: 100%; min-height: 200px; }
-    .readouts { display: grid; grid-template-columns: repeat(3, 1fr); margin: 8px 0 0; text-align: center; }
+    /* En marcha: dos columnas enormes que se arrastran desde cualquier punto, y PARAR siempre abajo */
+    #stage { display: none; outline: none; }
+    #dock.open { top: 0; padding: 0; background: linear-gradient(#4a1129, var(--deep)); }
+    #dock.open > :is(#mini, nav) { display: none; }
+    #dock.open > #stage { display: grid; height: 100%; grid-template: auto minmax(150px, 1fr) auto auto auto / minmax(0, 1fr); grid-template-areas: "name" "cols" "track" "outs" "end"; gap: 10px; padding: calc(env(safe-area-inset-top) + 10px) 14px calc(env(safe-area-inset-bottom) + 14px); overflow: auto; overscroll-behavior: contain; }
+    .name { grid-area: name; display: flex; align-items: center; gap: 12px; padding-left: 4px; }
+    .name > div { flex: 1; min-width: 0; }
+    #liveTitle { margin: 0; font: 400 28px/1.15 var(--head); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    #liveTime { font-size: 14px; color: var(--muted); }
+    #closeStage { flex: none; width: 48px; padding: 0; }
+    .cols { grid-area: cols; display: grid; grid-template-columns: 1fr 1fr 86px; gap: 10px; min-height: 0; }
+    .col { position: relative; overflow: hidden; border-radius: 28px; background: var(--raised); color: var(--text); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: ns-resize; }
+    .col > i { position: absolute; inset: auto 0 0; height: 50%; overflow: hidden; background: var(--left); color: var(--ink); font-style: normal; transition: height .12s; }
+    #suctionCol > i { background: var(--suc); }
+    .col > i::before { content: ""; position: absolute; left: 50%; top: 10px; width: 46px; height: 5px; margin-left: -23px; border-radius: 3px; background: var(--ink); opacity: .55; }
+    .col strong, .col span { position: absolute; left: 18px; white-space: nowrap; }
+    .col strong { bottom: 34px; font: 400 64px/1 var(--head); }
+    .col span { bottom: 14px; font-size: 15px; font-weight: 600; line-height: 1.2; }
+    .cols.boost .col > i { height: 100% !important; }
+    .cols.calm .col > i { filter: brightness(.68) saturate(.75); }
+    #suctionBox { position: relative; display: grid; }
+    #suctionAuto { position: absolute; z-index: 1; top: 24px; left: 50%; transform: translateX(-50%); min-height: 44px; background: var(--ink); white-space: nowrap; font-size: 14px; }
+    .side { display: grid; grid-auto-rows: minmax(0, 1fr); gap: 8px; min-height: 0; }
+    .side button { min-height: 0; padding: 0 4px; border-radius: 24px; font-size: 16px; line-height: 1.15; touch-action: manipulation; }
+    .side small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); }
+    .side [aria-pressed="true"]:not(#boost) { border-color: var(--suc); }
+    .side #liveThrob[aria-pressed="true"] { border-color: var(--vib); }
+    #boost { background: var(--text); color: var(--ink); font-size: 18px; font-weight: 700; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    #boost[aria-pressed="true"] { background: var(--vib); }
+    #liveStrip { grid-area: track; height: 68px; margin: 4px 0; overflow: hidden; }
+    #liveStrip .head { top: 0; bottom: 0; }
+    .readouts { grid-area: outs; display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; padding: 0 4px; }
+    .readouts div { display: flex; align-items: baseline; gap: 6px; justify-content: center; }
+    .readouts div:first-child { justify-content: flex-start; }
+    .readouts div:last-child { justify-content: flex-end; }
     .readouts dt { font-size: 13px; color: var(--muted); }
-    .readouts dd { margin: 0; font: 600 38px/1.15 var(--num); font-variant-numeric: tabular-nums; }
+    .readouts dd { margin: 0; font: 400 20px/1.2 var(--head); min-width: 1.6em; }
+    .readouts div:last-child dd { min-width: .6em; }
     #outSpin { color: var(--left); }
     #outSpin.right { color: var(--right); }
     #outVib { color: var(--vib); }
     #outSuc { color: var(--suc); }
-    #dock.open #live { flex: none; }
-    #dock.open #openStage { flex-direction: column; gap: 0; cursor: default; }
-    #dock.open #liveTitle { flex: none; max-width: 100%; text-align: center; font-size: 17px; }
-    #dock.open #liveTime { font-size: 46px; line-height: 1.15; }
-    #dock.open #live .strip { height: 56px; }
-    #dock.open .controls { flex: none; }
-    /* Móvil tumbado: el aparato a la izquierda y los mandos a la derecha. */
-    @media (orientation: landscape) and (max-height: 500px) {
-      #dock.open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
-      #dock.open > #stage { grid-column: 1; grid-row: 1 / -1; }
-      #dock.open > #live { grid-column: 2; grid-row: 2; }
-      #dock.open > .controls { grid-column: 2; grid-row: 3; }
-      #dock.open #stageRotor { min-height: 0; }
-      #dock.open .readouts dd { font-size: 28px; }
-      #dock.open #liveTime { font-size: 32px; }
-      #dock.open #live .strip { height: 40px; }
+    .end { grid-area: end; display: grid; grid-template-columns: 104px 1fr; gap: 10px; height: clamp(76px, 13vh, 112px); }
+    .end button { padding: 0; border-radius: 30px; font-size: 18px; }
+    #stop { font-size: 40px; letter-spacing: .01em; }
+    @media (max-height: 640px) {
+      #liveStrip { height: 44px; }
+      .col strong { font-size: 48px; }
     }
-    @media (prefers-reduced-motion: reduce) { #level { transition: none; } }
+    /* Siguiendo un vídeo, media pantalla: el vídeo se queda a la vista. */
+    @media (min-height: 501px) {
+      #dock.open.half { top: auto; height: 54vh; border-radius: 28px 28px 0 0; box-shadow: 0 -10px 30px rgb(20 2 10 / .5); }
+      #dock.open.half :is(#liveStrip, .readouts) { display: none; }
+      #dock.open.half > #stage { grid-template: auto minmax(150px, 1fr) auto / minmax(0, 1fr); grid-template-areas: "name" "cols" "end"; padding-top: 10px; }
+      #dock.open.half .end { height: 76px; }
+      #dock.open.half .col strong { font-size: 48px; }
+    }
+    /* Móvil tumbado: las columnas a la izquierda y PARAR a la derecha. */
+    @media (max-height: 500px) and (orientation: landscape) {
+      #dock.open > #stage { max-width: none; grid-template: auto auto auto minmax(76px, 1fr) / minmax(0, 1.2fr) minmax(0, 1fr); grid-template-areas: "cols name" "cols track" "cols outs" "cols end"; column-gap: 16px; padding-left: calc(env(safe-area-inset-left) + 14px); padding-right: calc(env(safe-area-inset-right) + 14px); }
+      .end { height: auto; }
+    }
+    @media (prefers-reduced-motion: reduce) { #level, .card, .col > i { transition: none; } }
   </style>
 </head>
 <body>
@@ -215,7 +236,8 @@
         <h1>Control</h1>
         <p id="status" role="status">Sin conectar.</p>
       </div>
-      <button id="connect" class="main">Conectar</button>
+      <button id="stopTop" class="quiet" hidden>Parar todo</button>
+      <button id="connect" class="main big">Conectar</button>
     </header>
 
     <main>
@@ -230,12 +252,6 @@
             <input id="link" class="grow" type="url" placeholder="o pega un enlace https" aria-label="Enlace de vídeo" autocapitalize="off" autocorrect="off" spellcheck="false">
             <button id="openLink">Ver</button>
           </div>
-        </div>
-
-        <div id="subsBox" hidden>
-          <button id="subs" class="wide">Subtítulos en castellano</button>
-          <progress id="subsBar" max="1" aria-label="Avance de los subtítulos" hidden></progress>
-          <p id="subsStatus" class="hint" role="status"></p>
         </div>
 
         <h2>Que siga al vídeo</h2>
@@ -283,7 +299,7 @@
       </section>
 
       <section id="panel-sessions" role="tabpanel" hidden>
-        <h2>Sesiones</h2>
+        <div class="top"><h2>Sesiones</h2><span class="count"></span></div>
         <div id="minutes" class="choice" role="group" aria-label="Duración en minutos">
           <button data-value="5">5 min</button>
           <button data-value="10">10 min</button>
@@ -291,8 +307,8 @@
           <button data-value="20">20 min</button>
           <button data-value="30">30 min</button>
         </div>
-        <div class="key"><span>Gira a la izquierda</span><span>Gira a la derecha</span></div>
-        <div id="sessionCards" class="cards one" style="margin-top:10px"></div>
+        <div id="sessionReel"></div>
+        <div class="key"><span>Gira a la izquierda</span><span>A la derecha</span><span>Succión</span></div>
 
         <h2>A tu medida</h2>
         <div class="block">
@@ -326,6 +342,24 @@
               <option value="muyrapidos">Cambios de sentido muy rápidos</option>
             </select>
           </div>
+          <div class="row">
+            <select id="customPulse" aria-label="Succionar y soltar">
+              <option value="acelera" selected>Succiona y suelta cada vez más rápido</option>
+              <option value="lento">Succiona y suelta lento</option>
+              <option value="rapido">Succiona y suelta rápido</option>
+              <option value="seguido">Succión seguida, sin soltar</option>
+              <option value="botones">Succión según lo puesto en «A mano»</option>
+            </select>
+          </div>
+          <div class="row">
+            <select id="customThrob" aria-label="Golpes de vibración">
+              <option value="acelera" selected>Golpes de vibración cada vez más rápidos</option>
+              <option value="lento">Golpes de vibración lentos</option>
+              <option value="rapido">Golpes de vibración rápidos</option>
+              <option value="seguido">Vibración seguida, sin golpes</option>
+              <option value="botones">Vibración según lo puesto en «A mano»</option>
+            </select>
+          </div>
           <div class="two">
             <label class="slider" for="cMinSpeed">Giro mínimo <b id="cMinSpeedValue"></b></label>
             <label class="slider" for="cMaxSpeed">máximo <b id="cMaxSpeedValue"></b></label>
@@ -342,7 +376,7 @@
             <label class="slider" for="cMinSuction">Succión mínima <b id="cMinSuctionValue"></b></label>
             <label class="slider" for="cMaxSuction">máxima <b id="cMaxSuctionValue"></b></label>
             <input id="cMinSuction" type="range" min="0" max="7" value="1">
-            <input id="cMaxSuction" type="range" min="0" max="7" value="2">
+            <input id="cMaxSuction" type="range" min="0" max="7" value="3">
           </div>
           <div id="customStrip" class="strip"></div>
           <button id="startCustom" class="main wide">Empezar a tu medida</button>
@@ -351,9 +385,9 @@
 
       <section id="panel-rhythms" role="tabpanel" hidden>
         <div id="rhythmList">
-          <h2>Ritmos</h2>
-          <div class="key"><span>Gira a la izquierda</span><span>Gira a la derecha</span></div>
-          <div id="rhythmCards" class="cards" style="margin-top:10px"></div>
+          <div class="top"><h2>Ritmos</h2><span class="count"></span></div>
+          <div id="rhythmReel"></div>
+          <div class="key"><span>Gira a la izquierda</span><span>A la derecha</span><span>Succión</span></div>
           <button id="newRhythm" class="wide">Crear un ritmo mío</button>
         </div>
 
@@ -371,7 +405,7 @@
           <details class="block">
             <summary>Escribirlo con texto</summary>
             <textarea id="rhythm" rows="5" aria-label="Pasos del ritmo en texto" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
-            <p class="hint">100x3, izq x 3, der x 3, m4x3, pausa 1. Opcional: v0 a v255 vibración, s0 a s7 succión.</p>
+            <p class="hint">100x3, izq x 3, der x 3, m4x3, pausa 1. Opcional: v0 a v255 vibración, s0 a s7 succión, c0.25 succionar y soltar cada 0,25 s, g0.25 golpes cada 0,25 s (0 = seguido).</p>
             <p id="textError" class="hint" role="alert"></p>
           </details>
         </div>
@@ -407,14 +441,9 @@
           <p class="hint">Vale también en ritmos, sesiones y vídeo. Con el giro a la derecha o un modo del aparato vibra seguido.</p>
           <p class="hint">Succión</p>
           <div id="suction" class="choice" role="group" aria-label="Succión"></div>
-          <p class="hint">Succionar y soltar</p>
-          <div id="pulse" class="choice" role="group" aria-label="Succionar y soltar">
-            <button data-value="0">No</button>
-            <button data-value="900">Lento</button>
-            <button data-value="500">Medio</button>
-            <button data-value="250">Rápido</button>
-          </div>
-          <p class="hint">Vale para todo lo que use succión, también ritmos y sesiones.</p>
+          <label class="slider" for="pulse">Succionar y soltar <b id="pulseValue">No</b></label>
+          <input id="pulse" type="range" min="0" max="12" value="0">
+          <p class="hint">Más a la derecha, cambia más rápido entre succionar y soltar. Vale para todo lo que use succión, también ritmos y sesiones. Más rápido de 0,25 s puede que el aparato no lo siga.</p>
           <p class="hint">Modo del aparato (0 lo apaga)</p>
           <div id="mode" class="choice" role="group" aria-label="Modo del aparato"></div>
         </div>
@@ -456,54 +485,50 @@
   </div>
 
   <div id="dock">
-    <div id="stage">
-      <button id="closeStage" class="quiet small">Cerrar</button>
-      <canvas id="stageRotor" aria-hidden="true"></canvas>
+    <div id="stage" role="group" aria-label="En marcha" tabindex="-1">
+      <div class="name">
+        <div><p id="liveTitle"></p><span id="liveTime"></span></div>
+        <button id="closeStage" class="quiet" aria-label="Hacer pequeño"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button>
+      </div>
+      <div id="cols" class="cols">
+        <div id="powerCol" class="col" role="slider" tabindex="0" aria-label="Intensidad" aria-orientation="vertical"></div>
+        <div id="suctionBox">
+          <div id="suctionCol" class="col" role="slider" tabindex="0" aria-label="Succión" aria-orientation="vertical"></div>
+          <button id="suctionAuto" hidden>Volver a auto</button>
+        </div>
+        <div class="side">
+          <button id="boost" aria-pressed="false">A tope</button>
+          <button id="calm">Calma</button>
+          <button id="livePulse" aria-label="Succionar y soltar"></button>
+          <button id="liveThrob" aria-label="Vibración a golpes"></button>
+          <button id="next">Fase siguiente</button>
+        </div>
+      </div>
+      <div id="liveStrip" class="strip"></div>
       <dl class="readouts">
         <div><dt>Giro</dt><dd id="outSpin">0</dd></div>
         <div><dt>Vibración</dt><dd id="outVib">0</dd></div>
         <div><dt>Succión</dt><dd id="outSuc">0</dd></div>
       </dl>
-    </div>
-    <div id="live" hidden>
-      <button id="openStage" aria-label="Ver en grande">
-        <span id="liveTitle"></span><span id="liveTime"></span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>
-      </button>
-      <div id="liveStrip" class="strip"></div>
-      <div class="row">
-        <div class="stepper" role="group" aria-label="Succión en directo">
-          <button id="suctionLess" aria-label="Menos succión">−</button>
-          <output id="liveSuction"></output>
-          <button id="suctionMore" aria-label="Más succión">+</button>
-        </div>
-        <button id="calm" class="grow">Calma</button>
-        <button id="boost" class="grow" aria-pressed="false">A tope</button>
-      </div>
-      <div class="row">
-        <button id="livePulse" class="grow" aria-label="Succionar y soltar"></button>
-        <button id="liveThrob" class="grow" aria-label="Vibración a golpes"></button>
-        <button id="next" class="grow">Siguiente fase</button>
+      <div class="end">
+        <button id="pause">Pausa</button>
+        <button id="stop" class="stop">PARAR</button>
       </div>
     </div>
-    <div class="controls">
-      <button id="pause" hidden>Pausa</button>
-      <div id="power" class="stepper" role="group" aria-label="Intensidad en directo" hidden>
-        <button id="less" aria-label="Menos intensidad">−</button>
-        <output id="intensity"></output>
-        <button id="more" aria-label="Más intensidad">+</button>
-      </div>
-      <button id="stop" disabled>PARAR TODO</button>
+    <div id="mini" hidden>
+      <button id="openStage"><span id="miniTitle"></span><span id="miniTime"></span></button>
+      <button id="miniPause" aria-label="Pausa"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d=""/></svg></button>
+      <button id="miniStop" class="stop">PARAR</button>
     </div>
     <nav role="tablist" aria-label="Secciones">
-      <button role="tab" data-tab="video" aria-controls="panel-video"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/></svg>Vídeo</button>
-      <button role="tab" data-tab="sessions" aria-controls="panel-sessions"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>Sesiones</button>
-      <button role="tab" data-tab="rhythms" aria-controls="panel-rhythms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h3l2.5-6 4 12 3-9 2 3H21"/></svg>Ritmos</button>
-      <button role="tab" data-tab="manual" aria-controls="panel-manual"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="9"/></svg>A mano</button>
-      <button role="tab" data-tab="settings" aria-controls="panel-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Ajustes</button>
+      <button role="tab" data-tab="video" aria-controls="panel-video"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/></svg>Vídeo</button>
+      <button role="tab" data-tab="sessions" aria-controls="panel-sessions"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>Sesiones</button>
+      <button role="tab" data-tab="rhythms" aria-controls="panel-rhythms"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h3l2.5-6 4 12 3-9 2 3H21"/></svg>Ritmos</button>
+      <button role="tab" data-tab="manual" aria-controls="panel-manual"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="9"/></svg>A mano</button>
+      <button role="tab" data-tab="settings" aria-controls="panel-settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Ajustes</button>
     </nav>
   </div>
 
-  <script type="module" src="./app.js?v=20"></script>
+  <script type="module" src="./app.js?v=23"></script>
 </body>
 </html>

@@ -1,11 +1,11 @@
 // La pantalla. Todo lo que no necesita la pantalla está en mirage.js, con sus pruebas.
 import {
   buildSession, createController, createDirection, createImageReader, createSmoother, customSession, DEFAULT_LIMITS,
-  formatBytes, formatRhythm, FRAME, parseRhythm, presets, profile, readLibrary, removeRhythm, saveRhythm, sessions,
+  formatBytes, formatRhythm, FRAME, parseRhythm, presets, readLibrary, removeRhythm, samples, saveRhythm, sessions,
   shapeStep, soundEnvelope, soundLevel, soundRms, surprise, timeline, toggleFavorite, videoSource,
   deviceState, IDLE_STATE, recording,
-} from './mirage.js?v=20';
-import { createRotor } from './rotor.js?v=20';
+} from './mirage.js?v=23';
+import { createRotor } from './rotor.js?v=23';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -30,6 +30,9 @@ function loadObject(key) {
 
 const PULSES = [0, 900, 500, 250]; // «succiona y suelta» y «vibración a golpes»: seguido, lento, medio y rápido (ms de cada mitad)
 const PULSE_NAMES = ['no', 'lento', 'medio', 'rápido'];
+// El deslizador del «succiona y suelta»: de seguido a cada vez más rápido (ms de cada mitad).
+const PULSE_STEPS = [0, 2000, 1700, 1400, 1150, 900, 700, 500, 400, 300, 250, 200, 150];
+const seconds = ms => `${String(ms / 1000).replace('.', ',')} s`;
 const settings = {
   version: 2, source: 'video-image', imageSensitivity: 3, soundSensitivity: 5, changes: 'compas', autoFollow: false,
   minutes: 10, lead: 0.6, invert: false, pulse: 0, throb: 0, limits: { ...DEFAULT_LIMITS },
@@ -41,7 +44,8 @@ const settings = {
   if (saved.version !== 2 && saved.changes === 'normales') settings.changes = 'compas';
   for (const key of ['imageSensitivity', 'soundSensitivity', 'minutes', 'lead']) if (Number.isFinite(saved[key])) settings[key] = saved[key];
   settings.invert = saved.invert === true;
-  for (const key of ['pulse', 'throb']) if (PULSES.includes(saved[key])) settings[key] = saved[key];
+  if (PULSE_STEPS.includes(saved.pulse)) settings.pulse = saved.pulse;
+  if (PULSES.includes(saved.throb)) settings.throb = saved.throb;
   settings.autoFollow = saved.autoFollow === true;
   for (const key of Object.keys(DEFAULT_LIMITS)) if (Number.isFinite(saved.limits?.[key])) settings.limits[key] = saved.limits[key];
 }
@@ -128,39 +132,71 @@ let activity = null; // lo que está en marcha: ritmo, sesión o seguimiento
 let startToken = 0;
 let wakeLock = null;
 let ticker = null;
-const live = { intensity: 1, suction: null, calmUntil: 0, boost: false };
+// «pulse» y «throb»: null = el «Soltar» y los «Golpes» que diga el programa.
+const live = { intensity: 1, suction: null, pulse: null, throb: null, calmUntil: 0, boost: false };
 const manualState = { side: 'left', suction: 0, mode: 0 };
 
 const calm = () => Date.now() < live.calmUntil;
-const shape = step => shapeStep(step, {
-  intensity: live.intensity * (calm() ? 0.4 : 1), suction: live.suction, limits: settings.limits, boost: live.boost,
-});
+const shape = step => {
+  const soft = calm() && !live.boost;
+  const shaped = shapeStep(step, {
+    intensity: live.intensity * (calm() ? 0.4 : 1), suction: live.suction, limits: settings.limits, boost: live.boost,
+    pulse: soft ? 0 : live.pulse, throb: soft ? 0 : live.throb,
+  });
+  // En calma tampoco aprieta la succión, salvo que se haya puesto a mano.
+  if (soft && live.suction === null && shaped.suction > 1) shaped.suction = 1;
+  return shaped;
+};
 
 // ───── Dibujo del movimiento ─────
-function strip(container, bars) {
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${bars.length} 40`);
-  svg.setAttribute('preserveAspectRatio', 'none');
-  svg.setAttribute('aria-hidden', 'true');
-  const rect = (kind, x, y, width, height) => {
-    const node = document.createElementNS(NS, 'rect');
-    for (const [name, value] of Object.entries({ class: kind, x, y, width, height })) node.setAttribute(name, value);
-    svg.append(node);
-  };
-  rect('axis', 0, 19.6, bars.length, 0.8);
-  bars.forEach((bar, i) => {
-    if (bar.left > 0) rect('l', i + 0.1, 20 - bar.left * 19, 0.8, bar.left * 19);
-    if (bar.right > 0) rect('r', i + 0.1, 20, 0.8, bar.right * 19);
+// La cinta: su ancho es la fuerza (giro y vibración), el color y el lado al que se va son el sentido del giro,
+// y el hueco oscuro del centro es la succión.
+const hex = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim().match(/\w\w/g).map(x => parseInt(x, 16));
+const [LEFT, RIGHT] = [hex('--left'), hex('--right')];
+const mix = part => `rgb(${LEFT.map((from, i) => Math.round(from + (RIGHT[i] - from) * part)).join()})`;
+let ribbons = 0;
+
+function ribbon(data, { tall = false, softness = 34 } = {}) {
+  const reach = Math.max(1, Math.round(data.length / softness));
+  const weights = Array.from({ length: reach * 2 + 1 }, (_, i) => Math.exp(-((i - reach) ** 2) / (reach * reach / 3)));
+  const smooth = read => data.map((_, i) => {
+    let sum = 0;
+    let all = 0;
+    weights.forEach((weight, j) => {
+      const sample = data[i + j - reach];
+      if (sample) { sum += read(sample) * weight; all += weight; }
+    });
+    return sum / all;
   });
-  const head = container.querySelector('.head');
-  container.replaceChildren(svg, ...(head ? [head] : []));
+  const width = smooth(s => 0.05 + 0.95 * (s.turn + s.vibration) / 2);
+  const side = smooth(s => (s.right && s.turn ? 1 : 0));
+  const core = smooth(s => s.suction).map((s, i) => s * 0.4 * width[i]);
+  const [wide, drift] = tall ? [33, 16] : [39, 10];
+  const last = data.length - 1;
+  const point = (i, across) => {
+    const along = (i / last * 100).toFixed(2);
+    return tall ? `${across.toFixed(1)} ${along}` : `${along} ${across.toFixed(1)}`;
+  };
+  const layer = (half, style) => {
+    const edge = sign => data.map((_, i) => point(i, 50 + side[i] * drift + sign * half(i)));
+    return `<path d="M${[...edge(-1), ...edge(1).reverse()].join('L')}Z" style="${style}"/>`;
+  };
+  const id = `cinta${ribbons += 1}`;
+  const stops = Array.from({ length: 41 }, (_, i) => `<stop offset="${i * 2.5}%" stop-color="${mix(side[Math.round(i / 40 * last)])}"/>`);
+  const template = document.createElement('template');
+  template.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="0" ${tall ? 'x2="0" y2="100"' : 'x2="100" y2="0"'}>${stops.join('')}</linearGradient>
+    ${layer(i => width[i] * wide, `fill:url(#${id});opacity:.35`)}
+    ${layer(i => width[i] * wide * 0.75, `fill:url(#${id})`)}
+    ${layer(i => core[i] * wide, 'fill:var(--bg);opacity:.6')}
+  </svg>`;
+  return template.content.firstElementChild;
 }
-const stripNode = steps => {
-  const node = el('div', { className: 'strip' });
-  strip(node, profile(steps, 48));
-  return node;
-};
+
+function strip(container, data) {
+  const old = container.querySelector('svg');
+  if (old) old.replaceWith(ribbon(data)); else container.prepend(ribbon(data));
+}
 
 // ───── El aparato en pantalla ─────
 let sentState = IDLE_STATE; // lo último que se le ha mandado hacer
@@ -173,21 +209,42 @@ function showDevice(next) {
   const { turn, speed, vibration, suction, mode } = next;
   $('outSpin').textContent = mode ? `M${mode}` : turn === 'right' ? 'fijo' : String(turn ? speed : 0);
   $('outSpin').className = turn === 'right' ? 'right' : '';
-  $('outSpin').previousElementSibling.textContent = mode ? 'Modo' : turn === 'right' ? 'Giro derecha' : turn ? 'Giro izquierda' : 'Giro';
+  $('outSpin').previousElementSibling.textContent = mode ? 'Modo' : turn === 'right' ? 'Derecha' : turn ? 'Izquierda' : 'Giro';
   $('outVib').textContent = vibration;
   $('outSuc').textContent = suction;
+  showMini();
 }
 
+// Lo que está en marcha, a toda pantalla. Siguiendo un vídeo ocupa solo media, para no taparlo.
 function openStage() {
   if (!activity || stageOpen()) return;
+  const half = activity.type === 'follow' && $('screen').childElementCount > 0;
   $('dock').classList.add('open');
-  rotor.redraw();
+  $('dock').classList.toggle('half', half);
+  document.querySelector('main').inert = !half;
+  if (half) $('screen').scrollIntoView({ block: 'start' });
+  $('stage').focus({ preventScroll: true });
 }
-const closeStage = () => $('dock').classList.remove('open');
+function closeStage() {
+  if (!stageOpen()) return;
+  $('dock').classList.remove('open', 'half');
+  document.querySelector('main').inert = false;
+}
+
+// La barra pequeña: lo que está en marcha, o lo que se ha dejado puesto a mano.
+function showMini() {
+  const manual = !activity && controller !== null && Boolean(manualState.suction || manualState.mode
+    || Number($('vibration').value) || sentState.turn || sentState.mode);
+  if (manual && $('mini').hidden && !record) status('Moviéndose a mano.');
+  $('mini').hidden = !activity && !manual;
+  $('stopTop').hidden = !controller || !$('mini').hidden;
+  $('openStage').disabled = !activity;
+  $('miniPause').hidden = !activity;
+  if (manual) { $('miniTitle').textContent = 'A mano'; $('miniTime').textContent = 'En marcha'; }
+}
 
 rotor.attach($('miniRotor'));
 rotor.attach($('padRotor'));
-rotor.attach($('stageRotor'), () => (activity?.type === 'session' ? clamp(activity.elapsed / activity.total, 0, 1) : null));
 
 // ───── Conexión ─────
 async function connect() {
@@ -252,9 +309,9 @@ function lost() {
 
 // ───── Lo que está en marcha ─────
 function resetLive() {
-  Object.assign(live, { intensity: 1, suction: null, calmUntil: 0, boost: false });
+  Object.assign(live, { intensity: 1, suction: null, pulse: null, throb: null, calmUntil: 0, boost: false });
   boostPointer = null;
-  $('boost').setAttribute('aria-pressed', 'false');
+  for (const column of columns) column.release();
 }
 
 // Quita la actividad de la pantalla. No envía nada al aparato.
@@ -301,6 +358,8 @@ async function startActivity(next, play) {
   drawLiveStrip();
   status(`En marcha: ${next.title}.`);
   refresh();
+  // El editor sigue a la vista mientras se prueba, y el vídeo se prepara antes (lo abre «startFollow»).
+  if (next.type !== 'follow' && next.id !== 'editor') openStage();
   // Para que la pantalla no se apague, si el navegador lo permite.
   navigator.wakeLock?.request('screen').then(
     lock => { if (activity === next) wakeLock = lock; else lock.release(); }, () => {});
@@ -361,7 +420,7 @@ function drawLiveStrip() {
   if (!$('liveStrip').querySelector('.head')) $('liveStrip').append(el('div', { className: 'head' }));
   const follow = activity.type === 'follow';
   $('liveStrip').querySelector('.head').hidden = follow;
-  strip($('liveStrip'), follow ? activity.history : profile(activity.steps, 96));
+  strip($('liveStrip'), follow ? activity.history : samples(activity.steps, 240));
 }
 
 function currentPhase() {
@@ -373,20 +432,22 @@ function currentPhase() {
 function showLive() {
   if (!activity) return;
   const phase = currentPhase();
-  const parts = [activity.title];
-  if (phase >= 0 && activity.phases.length > 1) parts.push(activity.phases[phase].name);
-  $('liveTitle').textContent = (activity.paused ? 'En pausa: ' : '') + parts.join(', ');
-  $('liveTime').textContent = activity.type === 'session'
-    ? `quedan ${clock(Math.max(0, Math.ceil(activity.total - activity.elapsed)))}`
-    : clock(activity.ran);
+  const isSession = activity.type === 'session';
+  const time = isSession ? `quedan ${clock(Math.max(0, Math.ceil(activity.total - activity.elapsed)))}` : clock(activity.ran);
+  const parts = [activity.paused && 'En pausa', isSession && activity.phases.length > 1 && activity.phases[phase].name, time];
+  for (const id of ['liveTitle', 'miniTitle']) $(id).textContent = activity.title;
+  for (const id of ['liveTime', 'miniTime']) $(id).textContent = parts.filter(Boolean).join(', ');
   const head = $('liveStrip').querySelector('.head');
   if (head && activity.length) head.style.left = `${clamp(activity.elapsed / activity.length, 0, 1) * 100}%`;
   const left = Math.ceil((live.calmUntil - Date.now()) / 1000);
-  $('calm').textContent = calm() ? `Calma ${left} s` : 'Calma';
+  $('calm').replaceChildren(...(calm() ? [el('small', { textContent: 'Calma' }), `${left} s`] : ['Calma']));
+  $('calm').setAttribute('aria-pressed', String(calm()));
   $('boost').setAttribute('aria-pressed', String(live.boost));
-  $('intensity').textContent = `${Math.round(live.intensity * 100)} %`;
-  $('liveSuction').textContent = live.suction === null ? 'Succión auto' : `Succión ${live.suction}`;
-  if (stageOpen()) rotor.redraw(); // el anillo de avance
+  $('cols').classList.toggle('calm', calm() && !live.boost);
+  $('cols').classList.toggle('boost', live.boost);
+  $('suctionAuto').hidden = live.suction === null;
+  $('next').disabled = isSession && phase === activity.phases.length - 1;
+  for (const column of columns) column.show();
 }
 
 function setPaused(paused) {
@@ -405,11 +466,78 @@ function togglePause() {
   video.pause();
 }
 
-function nudge(delta) {
-  live.intensity = clamp(Math.round((live.intensity + delta) * 10) / 10, 0.5, 1.5);
-  controller?.refresh();
-  showLive();
+// Las dos columnas. Se arrastra desde cualquier punto (cuenta lo que se mueve el dedo, no dónde toca), para
+// acertar sin mirar; un toque suelto sube o baja un paso hacia donde se ha tocado.
+function createColumn(id, { min, max, step, now, set, describe }) {
+  const node = $(id);
+  const label = () => [el('strong'), el('span')];
+  const fill = el('i', {}, ...label());
+  node.append(...label(), fill);
+  const FLOOR = 0.13; // lo que se ve lleno en el mínimo, para que quede sitio al asa
+  const part = value => (max() > min ? (value - min) / (max() - min) : 0);
+  let drag = null; // { pointer, y, from, moved }
+
+  function change(value) {
+    const next = clamp(Math.round(value / step) * step, min, max());
+    if (!activity || Math.abs(next - now()) < step / 2) return;
+    set(next);
+    controller?.refresh();
+    showLive();
+  }
+  node.addEventListener('pointerdown', event => {
+    if (!activity || drag) return;
+    event.preventDefault();
+    node.focus({ preventScroll: true });
+    drag = { pointer: event.pointerId, y: event.clientY, from: now(), moved: false };
+    try { node.setPointerCapture(event.pointerId); } catch { /* el dedo ya no está */ }
+  });
+  node.addEventListener('pointermove', event => {
+    if (event.pointerId !== drag?.pointer) return;
+    const up = drag.y - event.clientY;
+    if (Math.abs(up) > 8) drag.moved = true;
+    if (drag.moved) change(drag.from + up / (node.clientHeight * (1 - FLOOR)) * (max() - min));
+  });
+  node.addEventListener('pointerup', event => {
+    if (event.pointerId !== drag?.pointer) return;
+    const { moved } = drag;
+    drag = null;
+    if (moved) return;
+    const above = event.clientY < fill.getBoundingClientRect().top;
+    change(now() + (above ? step : -step));
+  });
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    node.addEventListener(type, event => { if (event.pointerId === drag?.pointer) drag = null; });
+  }
+  node.addEventListener('contextmenu', event => event.preventDefault());
+  node.addEventListener('keydown', event => {
+    const move = { ArrowUp: step, ArrowRight: step, ArrowDown: -step, ArrowLeft: -step }[event.key];
+    if (!move) return;
+    event.preventDefault();
+    change(now() + move);
+  });
+  return {
+    release() { drag = null; },
+    show() {
+      const { value, name, spoken } = describe(now());
+      for (const strong of node.querySelectorAll('strong')) strong.textContent = value;
+      for (const span of node.querySelectorAll('span')) span.textContent = name;
+      fill.style.height = `${(FLOOR + (1 - FLOOR) * clamp(part(now()), 0, 1)) * 100}%`;
+      for (const [key, text] of Object.entries({ min, max: max(), now: now(), text: spoken })) node.setAttribute(`aria-value${key}`, text);
+    },
+  };
 }
+const columns = [
+  createColumn('powerCol', {
+    min: 50, max: () => 150, step: 10, now: () => Math.round(live.intensity * 100), set: value => { live.intensity = value / 100; },
+    describe: value => ({ value, name: 'Intensidad', spoken: `${value} %` }),
+  }),
+  createColumn('suctionCol', {
+    min: 0, max: () => settings.limits.suction, step: 1,
+    now: () => Math.min(settings.limits.suction, live.suction ?? activity?.suction ?? 0), set: value => { live.suction = value; },
+    describe: value => (live.suction === null ? { value, name: 'Succión auto', spoken: `${value}, automática` }
+      : { value, name: 'Succión', spoken: String(value) }),
+  }),
+];
 
 // «A tope»: dura lo que dure el dedo en el botón.
 let boostPointer = null;
@@ -421,28 +549,36 @@ function setBoost(on) {
 }
 
 // «Succionar y soltar» (pulse) y «Vibración a golpes» (throb): se cambian en «A mano» y abajo.
+// Un ritmo o una sesión que trae los suyos manda («auto») hasta que se toquen; lo tocado dura lo que el programa.
+const ownBeat = key => Boolean(activity?.steps?.some(step => step[key] !== undefined));
 function showBeats() {
   for (const [id, name, key] of [['livePulse', 'Soltar', 'pulse'], ['liveThrob', 'Golpes', 'throb']]) {
-    press(key, settings[key]);
-    $(id).textContent = `${name}: ${PULSE_NAMES[PULSES.indexOf(settings[key])]}`;
-    $(id).setAttribute('aria-pressed', String(settings[key] > 0));
+    const ms = ownBeat(key) ? live[key] : settings[key];
+    const preset = ms === null ? 'auto' : PULSE_NAMES[PULSES.indexOf(ms)]; // sin nombre: puesto con el deslizador
+    const value = preset ? preset[0].toUpperCase() + preset.slice(1) : seconds(ms);
+    $(id).replaceChildren(el('small', { textContent: name }), value);
+    $(id).ariaLabel = `${key === 'pulse' ? 'Succionar y soltar' : 'Vibración a golpes'}: ${value}`;
+    $(id).setAttribute('aria-pressed', String(ms > 0));
   }
+  press('throb', settings.throb);
+  $('pulse').value = PULSE_STEPS.indexOf(settings.pulse);
+  $('pulseValue').textContent = settings.pulse ? `cada ${seconds(settings.pulse)}` : 'No';
 }
 function setBeat(key, ms) {
   settings[key] = ms;
   saveSettings();
+  if (ownBeat(key)) live[key] = ms;
   showBeats();
   return key === 'pulse' ? controller?.setPulse(ms) : controller?.setThrob(ms);
 }
-const nextBeat = key => setBeat(key, PULSES[(PULSES.indexOf(settings[key]) + 1) % PULSES.length]);
-
-function nudgeSuction(delta) {
-  const now = live.suction ?? activity?.suction ?? 0;
-  const next = now + delta;
-  // Por debajo de 0 se vuelve a lo que diga el programa.
-  live.suction = next < 0 ? null : Math.min(settings.limits.suction, next);
+// El botón de abajo pasa al siguiente más rápido (venga de donde venga) y, después del rápido, a «no».
+// Si el programa trae el suyo, después de «no» vuelve a «auto», y lo guardado en «A mano» no cambia.
+function nextBeat(key) {
+  const next = now => PULSES.find(ms => ms && (!now || ms < now)) ?? 0;
+  if (!ownBeat(key)) return setBeat(key, next(settings[key]));
+  live[key] = live[key] === 0 ? null : next(live[key]);
   controller?.refresh();
-  showLive();
+  showBeats();
 }
 
 // ───── Seguir vídeo, sonido o micrófono ─────
@@ -624,7 +760,7 @@ async function startFollow() {
   let ahead = null;
   if (usesVideo && wantsImage(from) && settings.lead > 0) { ahead = aheadVideo(video); ahead.start(); }
   const follow = {
-    type: 'follow', title: FOLLOW_TITLES[from], usesVideo, history: Array.from({ length: 96 }, () => ({ left: 0, right: 0 })),
+    type: 'follow', title: FOLLOW_TITLES[from], usesVideo, history: samples([], 96),
     close: () => { samplers.forEach(s => s.close?.()); ahead?.close(); },
   };
   try {
@@ -673,14 +809,16 @@ async function startFollow() {
       }, 120);
       current.close = () => { clearInterval(analysis); samplers.forEach(s => s.close?.()); ahead?.close(); };
       if (usesVideo && video.paused) setPaused(true);
+      openStage();
       const running = device_.follow(() => seen, {
         shape,
         tick: 120, // con «Compás» el cambio de sentido se decide cada vez que se mira la imagen
         changes: () => settings.changes,
         onTick: (direction, plan) => {
           current.suction = plan.suction;
-          const level = Math.min(1, (plan.speed / 140 + plan.vibration / 180) / 2);
-          current.history.push({ left: direction === 'left' ? level : 0, right: direction === 'right' ? level : 0 });
+          current.history.push({
+            turn: Math.min(1, plan.speed / 140), right: direction === 'right', vibration: plan.vibration / 255, suction: (plan.suction ?? 0) / 7,
+          });
           current.history.shift();
           drawLiveStrip();
         },
@@ -749,49 +887,104 @@ function openLink() {
 
 // ───── Sesiones ─────
 const SESSION_TEXT = {
-  progresiva: 'De suave a muy fuerte, sin prisa.',
-  olas: 'Tres olas que suben y bajan, y remate.',
-  aguante: 'Sube, afloja y vuelve a subir cada vez más.',
-  intensa: 'Fuerte casi desde el principio.',
+  progresiva: 'Sube sin parar, de suave a tope, y remata largo.',
+  olas: 'Tres olas, cada una más fuerte, y remate.',
+  aguante: 'Sube, te deja respirar y vuelve más fuerte.',
+  intensa: 'Fuerte desde el primer minuto y sin descanso.',
+  limite: 'Te lleva al borde, corta y repite. Al final, no corta.',
+  total: 'Manda la succión: bombea cada vez más rápido.',
 };
 
+// Ritmos y sesiones: uno grande cada vez. Se pasa con el dedo o se elige por su nombre.
+const reels = [];
+function createReel(id, editable = false) {
+  const CARD = 250; // el ancho de «.card»
+  const count = $(id).parentElement.querySelector('.count');
+  const track = el('div', { className: 'reel' });
+  const star = el('button', { className: 'star' });
+  const start = el('button', { className: 'main big' });
+  const change = el('button', { className: 'quiet', textContent: 'Editar' });
+  const names = el('div', { className: 'names' });
+  $(id).append(track, el('div', { className: `go${editable ? ' edits' : ''}` }, star, start, ...(editable ? [change] : [])), names);
+  let items = [];
+  let at = 0;
+
+  const favorite = item => library.favorites.includes(item.id);
+  function show() {
+    const item = items[at];
+    count.textContent = `${at + 1} de ${items.length}`;
+    [...track.children].forEach((card, i) => card.classList.toggle('now', i === at));
+    [...names.children].forEach((name, i) => name.setAttribute('aria-current', String(i === at)));
+    star.textContent = favorite(item) ? '★' : '☆';
+    star.setAttribute('aria-pressed', String(favorite(item)));
+    star.ariaLabel = `Favorito: ${item.name}`;
+    const mine = activity?.id === item.id;
+    start.textContent = mine ? 'Parar' : 'Empezar';
+    start.ariaLabel = `${mine ? 'Parar' : 'Empezar'} ${item.name}`;
+    start.disabled = !controller;
+  }
+  const place = (behavior = 'instant') => track.scrollTo({ left: at * CARD, behavior });
+  function go(index) {
+    at = index;
+    show();
+    place(matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
+  }
+  let settled = 0;
+  track.addEventListener('scroll', () => {
+    if (!track.clientWidth) return; // escondido
+    clearTimeout(settled);
+    // Mientras se desliza hacia un nombre tocado, no se va parando en los de en medio.
+    settled = setTimeout(() => {
+      if (!track.clientWidth) return;
+      const index = clamp(Math.round(track.scrollLeft / CARD), 0, items.length - 1);
+      if (index !== at) { at = index; show(); }
+    }, 60);
+  }, { passive: true });
+  star.addEventListener('click', () => { saveLibrary(toggleFavorite(library, items[at].id)); items[at].redraw(); });
+  start.addEventListener('click', run(() => (activity?.id === items[at].id ? stopEverything('Detenido.') : items[at].play())));
+  change.addEventListener('click', () => items[at].edit());
+
+  const reel = {
+    show, place,
+    set(next) {
+      const current = items[at]?.id;
+      items = next;
+      at = Math.max(0, items.findIndex(item => item.id === current));
+      track.replaceChildren(...items.map(({ name, text, steps }, i) => {
+        const card = el('article', { className: 'card' }, el('div', { className: 'ribbon' }, ribbon(samples(steps, 240), { tall: true })),
+          el('h3', { textContent: name }), el('p', { textContent: text }));
+        card.addEventListener('click', () => { if (i !== at) go(i); });
+        return card;
+      }));
+      names.replaceChildren(...items.map(({ name }, i) => {
+        const button = el('button', { textContent: name });
+        button.addEventListener('click', () => go(i));
+        return button;
+      }));
+      show();
+      place();
+    },
+  };
+  reels.push(reel);
+  return reel;
+}
+const sessionReel = createReel('sessionReel');
+const rhythmReel = createReel('rhythmReel', true);
+
 function renderSessions() {
-  const cards = Object.entries(sessions)
+  sessionReel.set(Object.entries(sessions)
     .sort(([a], [b]) => library.favorites.includes(`s:${b}`) - library.favorites.includes(`s:${a}`))
     .map(([key, { name }]) => {
       const built = buildSession(key, settings.minutes);
-      return card({
+      return {
         id: `s:${key}`, name, text: SESSION_TEXT[key], steps: built.steps, redraw: renderSessions,
         play: () => playProgram({ id: `s:${key}`, type: 'session', title: name, ...built }),
-      });
-    });
-  $('sessionCards').replaceChildren(...cards);
-  refresh();
-}
-
-function card({ id, name, text, steps, play, edit, redraw }) {
-  const favorite = library.favorites.includes(id);
-  const star = el('button', { className: 'star', textContent: favorite ? '★' : '☆', ariaLabel: `Favorito: ${name}` });
-  star.setAttribute('aria-pressed', String(favorite));
-  star.addEventListener('click', () => { saveLibrary(toggleFavorite(library, id)); redraw(); });
-  const start = el('button', { className: 'main grow small play' });
-  start.addEventListener('click', run(() => (activity?.id === id ? stopEverything('Detenido.') : play())));
-  const buttons = el('div', { className: 'row' }, start);
-  if (edit) {
-    const change = el('button', { className: 'small', textContent: 'Editar' });
-    change.addEventListener('click', edit);
-    buttons.append(change);
-  }
-  const node = el('article', { className: 'card' },
-    el('div', { className: 'title' }, el('h3', { textContent: name }), star),
-    ...(text ? [el('p', { textContent: text })] : []),
-    stripNode(steps), buttons);
-  node.dataset.id = id;
-  return node;
+      };
+    }));
 }
 
 const customIds = ['customShape', 'customMinutes', 'customChanges', 'cMinSpeed', 'cMaxSpeed', 'cMinVibration',
-  'cMaxVibration', 'cMinSuction', 'cMaxSuction'];
+  'cMaxVibration', 'cMinSuction', 'cMaxSuction', 'customPulse', 'customThrob'];
 const sliderPairs = [['cMinSpeed', 'cMaxSpeed'], ['cMinVibration', 'cMaxVibration'], ['cMinSuction', 'cMaxSuction']];
 
 function readCustom() {
@@ -803,6 +996,8 @@ function readCustom() {
     speed: pair('cMinSpeed', 'cMaxSpeed'),
     vibration: pair('cMinVibration', 'cMaxVibration'),
     suction: pair('cMinSuction', 'cMaxSuction'),
+    pulse: $('customPulse').value,
+    throb: $('customThrob').value,
     maxSpeed: settings.limits.speed,
   };
 }
@@ -811,7 +1006,7 @@ function showCustom() {
   for (const id of sliderPairs.flat()) $(`${id}Value`).textContent = $(id).value;
   let steady = 0;
   // Dibujo de muestra; en la forma aleatoria cada sesión sale distinta.
-  strip($('customStrip'), profile(customSession(readCustom(), () => (steady = (steady + 0.618) % 1)).steps, 96));
+  strip($('customStrip'), samples(customSession(readCustom(), () => (steady = (steady + 0.618) % 1)).steps, 240));
 }
 
 function startCustom() {
@@ -833,7 +1028,27 @@ function loadCustom() {
 const RHYTHM_NAMES = {
   demoledor: 'Demoledor', extremo: 'Extremo', relampago: 'Relámpago', marea: 'Marea', escalada: 'Escalada',
   latido: 'Latido', izquierdas: 'Más izquierda', derechas: 'Más derecha', montana: 'Montaña rusa', olas: 'Olas',
-  golpes: 'Golpes', sentidos: 'Sentidos', sorpresa: 'Sorpresa',
+  golpes: 'Golpes', sentidos: 'Sentidos', bombeo: 'Bombeo', martillo: 'Martillo', succion: 'Solo succión',
+  contraste: 'Contraste', sorpresa: 'Sorpresa',
+};
+const RHYTHM_TEXT = {
+  demoledor: 'Aprieta desde el principio y remata a tope.',
+  extremo: 'Cambia de sentido cada vez más rápido.',
+  relampago: 'Ráfagas muy rápidas y descargas largas.',
+  marea: 'La más suave: crece y se retira.',
+  escalada: 'Cada paso, un poco más, hasta arriba.',
+  latido: 'Late como un corazón que se acelera.',
+  izquierdas: 'Casi todo a la izquierda, con golpes.',
+  derechas: 'Casi todo a la derecha, muy seguido.',
+  montana: 'Subidas y caídas; cada cima, más alta.',
+  olas: 'Va y viene sin cambiar de sentido.',
+  golpes: 'Gira a tirones, cada vez más seguidos.',
+  sentidos: 'Tramos largos a cada lado.',
+  bombeo: 'Succiona y suelta, cada vez más rápido.',
+  martillo: 'Golpes rápidos con succión fuerte.',
+  succion: 'Casi sin girar: solo succión.',
+  contraste: 'A tope y, de golpe, casi nada.',
+  sorpresa: 'Cambia en cada vuelta.',
 };
 
 function allRhythms() {
@@ -853,12 +1068,11 @@ function playRhythm({ id, name, text }) {
 }
 
 function renderRhythms() {
-  $('rhythmCards').replaceChildren(...allRhythms().map(rhythm => card({
-    id: rhythm.id, name: rhythm.name, text: rhythm.id === 'sorpresa' ? 'Cambia en cada vuelta.' : '',
+  rhythmReel.set(allRhythms().map(rhythm => ({
+    id: rhythm.id, name: rhythm.name, text: rhythm.mine ? 'Tuyo.' : RHYTHM_TEXT[rhythm.id],
     steps: parseRhythm(rhythm.text ?? surprisePreview).steps, redraw: renderRhythms,
     play: () => playRhythm(rhythm), edit: () => openEditor(rhythm),
   })));
-  refresh();
 }
 
 const editing = { id: null, steps: [], opened: 0 };
@@ -879,11 +1093,11 @@ function openEditor(rhythm) {
 function closeEditor() {
   $('editor').hidden = true;
   $('rhythmList').hidden = false;
-  renderRhythms();
+  renderRhythms(); // y se recoloca, que escondido no podía
 }
 
 function stepsChanged({ text = true } = {}) {
-  strip($('editorStrip'), profile(editing.steps, 96));
+  strip($('editorStrip'), samples(editing.steps, 240));
   if (text) { $('rhythm').value = formatRhythm(editing.steps); $('textError').textContent = ''; }
 }
 
@@ -901,6 +1115,14 @@ function stepSlider(label, value, min, max, step, format, change) {
 
 function renderSteps() {
   const same = value => (value === null ? 'igual que antes' : String(value));
+  // «Soltar» y «Golpes» de un paso: el deslizador recorre PULSE_STEPS, más el valor escrito a mano si no está.
+  const beatSlider = (label, step, key) => {
+    const list = PULSE_STEPS.includes(step[key] ?? 0) ? PULSE_STEPS
+      : [0, ...[...PULSE_STEPS.slice(1), step[key]].sort((a, b) => b - a)];
+    const text = index => (index === null ? 'igual que antes' : list[index] ? `cada ${seconds(list[index])}` : 'no');
+    const now = step[key] === undefined ? null : list.indexOf(step[key]);
+    return stepSlider(label, now, 0, list.length - 1, 1, text, index => { step[key] = list[index]; });
+  };
   $('steps').replaceChildren(...editing.steps.map((step, index) => {
     const kind = step.kind === 'speed' ? 'left' : step.kind;
     const select = el('select', { className: 'grow', ariaLabel: `Paso ${index + 1}` },
@@ -920,11 +1142,13 @@ function renderSteps() {
       tool('↑', 'Subir paso', () => { if (index) editing.steps.splice(index - 1, 0, ...editing.steps.splice(index, 1)); }),
       tool('⧉', 'Repetir paso', () => editing.steps.splice(index + 1, 0, { ...step })),
       tool('✕', 'Quitar paso', () => { if (editing.steps.length > 1) editing.steps.splice(index, 1); }))];
-    rows.push(stepSlider('Segundos', step.seconds, 0.5, Math.max(15, step.seconds), 0.1, v => `${v} s`, v => { step.seconds = v; }));
+    rows.push(stepSlider('Segundos', step.seconds, Math.min(0.5, step.seconds), Math.max(15, step.seconds), 0.1, v => `${v} s`, v => { step.seconds = v; }));
     if (step.kind === 'speed') rows.push(stepSlider('Giro', step.value, 10, 255, 5, String, v => { step.value = v; }));
     if (step.kind === 'mode') rows.push(stepSlider('Modo', step.value, 1, 7, 1, String, v => { step.value = v; }));
     rows.push(stepSlider('Vibración', step.vibration, 0, 255, 5, same, v => { step.vibration = v; }));
     rows.push(stepSlider('Succión', step.suction, 0, 7, 1, same, v => { step.suction = v; }));
+    rows.push(beatSlider('Succionar y soltar', step, 'pulse'));
+    rows.push(beatSlider('Golpes de vibración', step, 'throb'));
     return el('div', { className: 'step' }, ...rows);
   }));
   stepsChanged();
@@ -994,7 +1218,7 @@ function movePad(event) {
   if (!manualAllowed() || event.pointerId !== padPointer) return;
   const box = $('pad').getBoundingClientRect();
   const along = (distance, size) => {
-    const part = clamp((distance - 16) / (size - 32), 0, 1);
+    const part = clamp((distance - 20) / (size - 40), 0, 1);
     return part < 0.04 ? 0 : part; // junto al borde es cero
   };
   if (manualState.side !== 'right') $('speed').value = Math.round(along(event.clientX - box.left, box.width) * settings.limits.speed);
@@ -1060,27 +1284,22 @@ function refresh() {
   const connected = controller !== null;
   const busy = activity !== null;
   document.body.classList.toggle('off', !connected);
-  $('connect').textContent = connected ? 'Conectado' : device ? 'Reconectar' : 'Conectar';
-  $('connect').disabled = connected;
+  $('connect').textContent = device ? 'Reconectar' : 'Conectar';
+  $('connect').disabled = false;
+  $('connect').hidden = connected;
 
-  $('live').hidden = !busy;
-  $('pause').hidden = !busy;
-  $('power').hidden = !busy;
-  $('pause').textContent = activity?.paused ? 'Reanudar' : 'Pausa';
-  $('stop').disabled = !connected;
-  $('stop').textContent = busy ? 'PARAR' : 'PARAR TODO';
+  const paused = Boolean(activity?.paused);
+  $('pause').textContent = paused ? 'Seguir' : 'Pausa';
+  $('miniPause').ariaLabel = paused ? 'Seguir' : 'Pausa';
+  $('miniPause').querySelector('path').setAttribute('d', paused ? 'M8 5.5v13l10.5-6.5z' : 'M9 6v12M15 6v12');
   $('next').hidden = !(activity?.type === 'session' && activity.phases.length > 1);
+  showMini();
+  showBeats();
 
-  for (const node of document.querySelectorAll('.card')) {
-    const mine = busy && activity.id === node.dataset.id;
-    node.classList.toggle('on', mine);
-    const start = node.querySelector('.play');
-    start.textContent = mine ? 'Detener' : 'Empezar';
-    start.disabled = !connected;
-  }
-  $('startCustom').textContent = activity?.id === 'custom' ? 'Detener' : 'Empezar a tu medida';
+  for (const reel of reels) reel.show();
+  $('startCustom').textContent = activity?.id === 'custom' ? 'Parar' : 'Empezar a tu medida';
   $('startCustom').disabled = !connected;
-  $('playEditor').textContent = activity?.id === 'editor' ? 'Detener' : 'Probar ritmo';
+  $('playEditor').textContent = activity?.id === 'editor' ? 'Parar' : 'Probar ritmo';
   $('playEditor').disabled = !connected;
 
   const from = source();
@@ -1099,7 +1318,7 @@ function refresh() {
   $('follow').disabled = !connected || (!following && from !== 'mic' && !video);
 
   $('manualHint').textContent = !connected ? 'Conecta el aparato para usar estos mandos.'
-    : busy ? `Hay algo en marcha (${activity.title}). Usa los mandos de abajo, o párralo para manejarlo a mano.`
+    : busy ? `Hay algo en marcha (${activity.title}). Páralo para manejarlo a mano.`
       : 'Se envía mientras mueves cada mando.';
   $('speed').disabled = !manualAllowed() || manualState.side === 'right';
   $('vibration').disabled = !manualAllowed();
@@ -1140,12 +1359,13 @@ function showTab(name) {
   for (const panel of document.querySelectorAll('[role=tabpanel]')) panel.hidden = panel.id !== `panel-${name}`;
   if (logOpen()) renderLog();
   store('tab', name);
+  for (const reel of reels) reel.place();
   scrollTo(0, 0);
 }
 
 // La barra de abajo cambia de alto: la página deja ese hueco para que no tape nada.
 new ResizeObserver(([entry]) => {
-  if (!stageOpen()) document.body.style.paddingBottom = `${entry.target.offsetHeight + 24}px`;
+  if (!stageOpen() || $('dock').classList.contains('half')) document.body.style.paddingBottom = `${entry.target.offsetHeight + 24}px`;
 }).observe($('dock'));
 
 // ───── Botones ─────
@@ -1158,12 +1378,13 @@ for (let i = 0; i <= 7; i += 1) {
 }
 
 on('connect', 'click', connect);
-on('stop', 'click', () => stopEverything('Todo parado.'));
-on('pause', 'click', togglePause);
-on('less', 'click', () => nudge(-0.1));
-on('more', 'click', () => nudge(0.1));
-on('suctionLess', 'click', () => nudgeSuction(-1));
-on('suctionMore', 'click', () => nudgeSuction(1));
+for (const id of ['stop', 'miniStop', 'stopTop']) on(id, 'click', () => stopEverything('Todo parado.'));
+for (const id of ['pause', 'miniPause']) on(id, 'click', togglePause);
+on('suctionAuto', 'click', () => {
+  live.suction = null;
+  controller?.refresh();
+  showLive();
+});
 on('calm', 'click', () => {
   live.calmUntil = calm() ? 0 : Date.now() + 20000;
   controller?.refresh();
@@ -1274,7 +1495,7 @@ choice('suction', value => {
   refresh();
   return controller.setSuction(manualState.suction);
 });
-choice('pulse', value => setBeat('pulse', Number(value)));
+on('pulse', 'input', event => setBeat('pulse', PULSE_STEPS[Number(event.target.value)]));
 choice('throb', value => setBeat('throb', Number(value)));
 choice('mode', value => {
   if (!manualAllowed()) return;
@@ -1296,7 +1517,12 @@ for (const type of ['pointerup', 'pointercancel']) {
   on('pad', type, event => { if (event.pointerId === padPointer) padPointer = null; });
 }
 on('openStage', 'click', openStage);
-on('closeStage', 'click', closeStage);
+function leaveStage() {
+  closeStage();
+  $('openStage').focus({ preventScroll: true });
+}
+on('closeStage', 'click', leaveStage);
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && stageOpen()) leaveStage(); });
 
 for (const [id, key] of [['limitSpeed', 'speed'], ['limitVibration', 'vibration'], ['limitSuction', 'suction']]) {
   on(id, 'input', () => {

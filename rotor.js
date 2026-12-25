@@ -7,7 +7,6 @@ const TAU = Math.PI * 2;
 export function createRotor() {
   const canvases = [];
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  const scheme = matchMedia('(prefers-color-scheme: dark)');
   let state = { speed: 0, turn: null, vibration: 0, suction: 0, mode: 0 };
   let colors = null;
   let angle = 0;
@@ -151,7 +150,6 @@ export function createRotor() {
 
   // Al aparecer o cambiar de tamaño un lienzo, se vuelve a pintar.
   const observer = new ResizeObserver(redraw);
-  scheme.addEventListener('change', () => { colors = null; redraw(); });
   document.addEventListener('visibilitychange', redraw);
 
   return {

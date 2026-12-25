@@ -10,45 +10,89 @@ export const packets = {
 
 const LEFT_SPEED = 120; // en este aparato la velocidad gira a la izquierda
 
-// Ningún preparado pasa de velocidad 140.
+// Un latido del corazón: dos golpes y un descanso cada vez más corto.
+const heartbeat = rest => `140x0.5 v200 s3 c0 g0, 60x0.3 v60 s1 c0 g0, 140x0.5 v200 s3 c0 g0, 60x${rest} v60 s1 c0 g0`;
+
+// En cada paso: v vibración, s succión, c «succionar y soltar» y g «golpes» (segundos de cada mitad, 0 seguido).
+// Reglas: el giro no pasa de 140; c y g no bajan de 0.25; con succión 4 a 7 (que ya lleva su propio ritmo), c0.
+// Todos acaban en un tramo largo, muy fuerte y sin cambios, que es lo que remata.
 export const presets = {
-  demoledor: 'izq x 4 v90 s3, 100x3 v110 s3, der x 3 v120 s4, 120x3 v130 s4, der x 2 v140 s4, 140x4 v170 s5, '
-    + 'pausa 0.5 v60 s3, der x 1.5 v150 s4, izq x 1.5 v150 s4, der x 1.5 v160 s4, 140x5 v180 s5, pausa 1 v0 s2',
-  // Succión siempre en 1 o 2; sentidos alternos cada vez más cortos.
-  extremo: '140x1.5 v150 s1, der x 1.5 v160 s2, 140x1 v160 s2, der x 1 v170 s1, 140x0.8 v170 s1, der x 0.8 v180 s2, '
-    + '140x0.6 v180 s2, der x 0.6 v180 s1, 140x0.6 v180 s1, der x 0.6 v180 s2, 140x2 v180 s2, der x 2 v180 s2',
-  // Variantes con las mismas reglas que Extremo.
-  relampago: '140x0.5 v180 s1, der x 0.5 v180 s1, 140x0.5 v180 s2, der x 0.5 v180 s2, '
-    + '140x0.7 v150 s1, der x 0.7 v150 s1, 140x0.5 v180 s2, der x 0.5 v180 s2',
-  marea: '90x2 v70 s1, der x 2 v100 s1, 110x2 v130 s1, der x 2 v160 s2, 140x2 v180 s2, der x 2 v150 s2, '
-    + '110x2 v120 s1, der x 2 v90 s1',
-  escalada: '80x2.5 v80 s1, der x 2.5 v100 s1, 100x2 v110 s1, der x 2 v130 s1, 120x1.5 v140 s2, der x 1.5 v150 s2, '
-    + '130x1 v160 s2, der x 1 v170 s2, 140x0.6 v180 s2, der x 0.6 v180 s2',
-  latido: '140x0.6 v180 s2, der x 0.6 v180 s2, 140x0.6 v180 s2, der x 0.6 v180 s2, '
-    + '100x2.5 v90 s1, der x 2.5 v90 s1, 120x2 v120 s1, der x 2 v120 s1',
-  izquierdas: '140x3 v170 s2, der x 0.6 v120 s1, 120x2.5 v150 s1, der x 0.6 v120 s1, '
-    + '140x2 v180 s2, der x 0.6 v140 s1, 100x3 v130 s1, der x 0.8 v140 s2',
-  derechas: '140x0.6 v120 s1, der x 3 v170 s2, 140x0.6 v120 s1, der x 2.5 v150 s1, '
-    + '140x0.6 v140 s1, der x 2 v180 s2, 140x0.8 v140 s2, der x 3 v130 s1',
-  montana: '60x2 v60 s1, der x 1 v90 s1, 140x1.5 v180 s2, der x 1 v180 s2, 70x2 v70 s1, der x 0.6 v100 s1, '
-    + '140x0.6 v180 s2, der x 2 v160 s2',
-  olas: '50x3, 80x3, 110x3, 140x4, 110x2, 80x2, pausa 1',
-  golpes: '140x1, pausa 0.3, 140x1, pausa 0.3, 140x1, pausa 1, 80x3',
-  sentidos: 'izq x 3, der x 3, pausa 1, der x 1, izq x 1',
+  demoledor: 'izq x 5 v110 s2 c0.7 g0, der x 3 v130 s3 c0.5 g0, 130x6 v160 s3 c0.4 g0.4, der x 3 v170 s4 c0 g0, '
+    + '140x7 v190 s3 c0.25 g0.25, pausa 1.5 v60 s1 c0 g0, 140x6 v210 s5 c0 g0.25, der x 3 v210 s5 c0 g0, '
+    + '140x15 v235 s6 c0 g0, pausa 2 v50 s2 c0 g0',
+  // Sentidos alternos cada vez más cortos y, al final, todo seguido.
+  extremo: '140x2.5 v150 s2 c0.7 g0, der x 2.5 v160 s2 c0.7 g0, 140x2 v165 s3 c0.5 g0, der x 2 v170 s3 c0.5 g0, '
+    + '140x1.5 v175 s3 c0.4 g0, der x 1.5 v180 s3 c0.4 g0, 140x1 v185 s3 c0.3 g0, der x 1 v190 s3 c0.3 g0, '
+    + '140x0.6 v200 s3 c0.25 g0, der x 0.6 v200 s3 c0.25 g0, 140x0.6 v200 s3 c0.25 g0, der x 0.6 v200 s3 c0.25 g0, '
+    + '140x8 v215 s3 c0.25 g0.25, der x 3 v220 s5 c0 g0, 140x14 v235 s5 c0 g0',
+  // Ráfagas de cambios muy rápidos y, tras cada una, una descarga más larga que la anterior.
+  relampago: '140x0.5 v180 s3 c0.25 g0, der x 0.5 v180 s3 c0.25 g0, 140x0.5 v180 s3 c0.25 g0, der x 0.5 v180 s3 c0.25 g0, '
+    + '140x4 v200 s4 c0 g0.25, der x 0.5 v190 s3 c0.25 g0, 140x0.5 v190 s3 c0.25 g0, der x 0.5 v190 s3 c0.25 g0, '
+    + '140x7 v215 s5 c0 g0.25, der x 0.5 v200 s3 c0.25 g0, 140x0.5 v200 s3 c0.25 g0, der x 0.5 v200 s3 c0.25 g0, '
+    + '140x14 v235 s3 c0.25 g0, 100x2 v120 s2 c0.5 g0',
+  // La suave: crece y se retira como el agua, con una última ola larga.
+  marea: '80x4 v70 s1 c1.7 g0, der x 3 v90 s1 c1.4 g0, 100x4 v110 s2 c1.15 g0, der x 3 v130 s2 c0.9 g0, '
+    + '110x3 v110 s1 c1.15 g0, 120x5 v150 s2 c0.7 g0, der x 3 v160 s3 c0.5 g0, 140x12 v190 s3 c0.4 g0, '
+    + 'der x 3 v140 s2 c0.7 g0, 100x4 v100 s1 c1.4 g0',
+  escalada: '80x4 v80 s1 c1.4 g0, der x 3 v100 s1 c1.15 g0, 100x4 v120 s2 c0.9 g0, der x 3 v135 s2 c0.7 g0, '
+    + '120x5 v150 s2 c0.5 g0.5, der x 3 v165 s3 c0.4 g0, 130x5 v180 s3 c0.3 g0.4, der x 3 v195 s3 c0.25 g0, '
+    + '140x7 v210 s3 c0.25 g0.25, 140x15 v235 s6 c0 g0',
+  latido: `${[1.2, 1.2, 1, 1, 0.8, 0.8, 0.6, 0.6, 0.4, 0.4].map(heartbeat).join(', ')}, `
+    + '140x6 v215 s3 c0.25 g0.25, 140x14 v230 s5 c0 g0, 60x2 v60 s1 c0 g0',
+  izquierdas: '120x5 v130 s2 c0.7 g0, der x 0.8 v120 s1 c0 g0, 130x6 v160 s3 c0.5 g0.5, der x 0.8 v130 s1 c0 g0, '
+    + '140x7 v185 s3 c0.3 g0.3, der x 0.8 v140 s2 c0 g0, 140x18 v230 s3 c0.25 g0.25, 100x2 v90 s1 c0 g0',
+  derechas: 'der x 5 v130 s2 c0.7 g0, 120x0.8 v120 s1 c0 g0, der x 6 v160 s3 c0.5 g0, 130x0.8 v130 s1 c0 g0, '
+    + 'der x 7 v185 s3 c0.3 g0, 140x0.8 v140 s2 c0 g0, der x 18 v230 s5 c0 g0, 100x2 v90 s1 c0 g0',
+  // Subidas y caídas; cada cima es más alta y más larga.
+  montana: '60x3 v70 s1 c1.15 g0, der x 2 v120 s2 c0.7 g0, 140x4 v180 s3 c0.4 g0, 60x2 v50 s1 c0 g0, '
+    + 'der x 2 v140 s2 c0.5 g0, 140x7 v205 s3 c0.25 g0.25, 60x2 v50 s1 c0 g0, der x 2 v160 s3 c0.4 g0, '
+    + '140x15 v235 s6 c0 g0, 70x3 v60 s1 c0 g0',
+  // Sin cambios de sentido: todo es ir y venir.
+  olas: '70x4 v80 s1 c1.4 g0, 100x4 v120 s2 c0.9 g0, 130x5 v150 s3 c0.5 g0, 90x3 v100 s1 c1.15 g0, '
+    + '120x4 v150 s2 c0.5 g0, 140x7 v185 s3 c0.3 g0, 90x3 v100 s1 c1.15 g0, 130x4 v180 s3 c0.4 g0.4, '
+    + '140x14 v220 s3 c0.25 g0, 100x3 v110 s1 c0.9 g0',
+  // Golpes de giro: arranca y frena, cada vez más seguido.
+  golpes: '110x1.2 v150 s2 c0 g0, pausa 0.4 v50 s1 c0 g0, 120x1.2 v160 s2 c0 g0, pausa 0.4 v50 s1 c0 g0, '
+    + '130x1 v170 s3 c0 g0, pausa 0.3 v60 s1 c0 g0, 140x1 v185 s3 c0 g0, pausa 0.3 v60 s1 c0 g0, '
+    + '140x0.7 v200 s3 c0 g0, pausa 0.3 v60 s1 c0 g0, 140x0.7 v200 s3 c0 g0, pausa 0.3 v60 s1 c0 g0, '
+    + '140x0.7 v200 s3 c0 g0, pausa 0.3 v60 s1 c0 g0, 140x8 v215 s4 c0 g0.25, 140x12 v235 s5 c0 g0',
+  sentidos: 'izq x 5 v120 s2 c0.9 g0, der x 5 v130 s2 c0.7 g0, 130x5 v150 s3 c0.5 g0.5, der x 5 v165 s3 c0.4 g0, '
+    + '140x6 v185 s3 c0.3 g0.3, der x 5 v200 s4 c0 g0, 140x12 v220 s3 c0.25 g0.25, der x 8 v225 s5 c0 g0',
+  // Succiona y suelta, cada vez más deprisa.
+  bombeo: '70x5 v90 s2 c1.15 g0, 80x5 v100 s2 c0.9 g0, 90x5 v115 s3 c0.7 g0, 100x5 v130 s3 c0.5 g0, '
+    + '110x6 v150 s3 c0.4 g0, 120x6 v170 s3 c0.3 g0, 140x18 v210 s3 c0.25 g0, 140x8 v230 s7 c0 g0, 70x3 v70 s1 c0 g0',
+  // Golpes rápidos de vibración con succión fuerte y seguida.
+  martillo: '80x4 v140 s3 c0 g0.5, 100x5 v160 s3 c0 g0.4, 120x6 v180 s4 c0 g0.3, pausa 1 v60 s2 c0 g0, '
+    + '140x7 v205 s4 c0 g0.25, der x 2 v190 s5 c0 g0, 140x8 v225 s5 c0 g0.25, pausa 1 v60 s3 c0 g0, 140x15 v245 s6 c0 g0.25',
+  // Casi sin giro: manda la succión.
+  succion: 'pausa 6 v60 s2 c1.4 g0, pausa 6 v80 s2 c0.9 g0, pausa 6 v95 s3 c0.7 g0, 40x7 v115 s3 c0.5 g0, '
+    + '40x7 v135 s3 c0.4 g0, 50x5 v150 s4 c0 g0, 50x10 v165 s3 c0.3 g0, 60x16 v190 s3 c0.25 g0, 60x10 v210 s7 c0 g0, '
+    + 'pausa 2 v60 s1 c0 g0',
+  // Muy fuerte y, de golpe, casi nada.
+  contraste: '130x5 v190 s3 c0.3 g0, 40x3 v30 s1 c0 g0, 140x6 v205 s4 c0 g0.25, 40x3 v30 s1 c0 g0, '
+    + 'der x 5 v215 s5 c0 g0, 40x2 v30 s1 c0 g0, 140x8 v225 s3 c0.25 g0.25, 40x1.5 v30 s1 c0 g0, 140x16 v240 s6 c0 g0, '
+    + 'pausa 2 v0 s0 c0 g0',
 };
 
 // Sesiones: cada fase se queda con una parte del tiempo y repite su ritmo hasta llenarla.
-// Empiezan y acaban suaves (vibración 60 como mucho) y siguen los topes de siempre.
-const WARM = '60x4 v50 s1, der x 4 v50 s1, 70x4 v60 s1, der x 4 v60 s1';
-const COOL = '70x3 v60 s1, der x 3 v50 s1, 60x3 v50 s1, der x 3 v40 s1';
+// Empiezan y acaban suaves (vibración 60 como mucho); entre medias, giro, vibración, succión y golpes crecen
+// juntos, y la fase «Remate» se mantiene arriba del todo, casi sin cambios.
+const WARM = '50x5 v40 s1 c2 g0, der x 4 v45 s1 c1.7 g0, 60x5 v50 s1 c1.4 g0, der x 4 v60 s1 c1.4 g0, 70x5 v60 s2 c1.15 g0';
+const RISE = '80x6 v80 s1 c1.15 g0, der x 4 v95 s2 c0.9 g0, 100x6 v110 s2 c0.9 g0, der x 4 v120 s2 c0.7 g0';
+const STRONG = '110x6 v135 s2 c0.7 g0.7, der x 4 v145 s2 c0.5 g0, 120x7 v155 s3 c0.5 g0.5, der x 4 v165 s3 c0.4 g0';
+const EDGE = '130x7 v175 s3 c0.4 g0.4, der x 4 v185 s4 c0 g0, 140x8 v195 s3 c0.25 g0.25, der x 3 v200 s5 c0 g0';
+const PEAK = '140x20 v220 s3 c0.25 g0.25, der x 4 v225 s5 c0 g0, 140x25 v240 s6 c0 g0';
+const REST = '50x4 v30 s1 c0 g0, pausa 3 v20 s1 c0 g0, 50x4 v40 s1 c1.4 g0';
+const COOL = '70x3 v60 s1 c1.15 g0, der x 3 v50 s1 c1.4 g0, 60x3 v50 s1 c1.7 g0, der x 3 v40 s1 c2 g0';
 export const sessions = {
   progresiva: {
     name: 'Progresiva',
     phases: [
-      { name: 'Calentamiento', share: 0.2, rhythm: WARM },
-      { name: 'Subida', share: 0.3, rhythm: presets.escalada },
-      { name: 'Intenso', share: 0.3, rhythm: presets.extremo },
-      { name: 'Clímax', share: 0.15, rhythm: presets.relampago },
+      { name: 'Calentamiento', share: 0.15, rhythm: WARM },
+      { name: 'Subida', share: 0.2, rhythm: RISE },
+      { name: 'Fuerte', share: 0.2, rhythm: STRONG },
+      { name: 'Al borde', share: 0.2, rhythm: EDGE },
+      { name: 'Remate', share: 0.2, rhythm: PEAK },
       { name: 'Descenso', share: 0.05, rhythm: COOL },
     ],
   },
@@ -56,10 +100,12 @@ export const sessions = {
     name: 'Olas',
     phases: [
       { name: 'Calentamiento', share: 0.1, rhythm: WARM },
-      { name: 'Primera ola', share: 0.2, rhythm: presets.marea },
-      { name: 'Segunda ola', share: 0.2, rhythm: presets.escalada },
-      { name: 'Tercera ola', share: 0.2, rhythm: presets.montana },
-      { name: 'Remate', share: 0.25, rhythm: presets.latido },
+      { name: 'Primera ola', share: 0.18, rhythm: RISE },
+      { name: 'Primer valle', share: 0.05, rhythm: REST },
+      { name: 'Segunda ola', share: 0.18, rhythm: STRONG },
+      { name: 'Segundo valle', share: 0.05, rhythm: REST },
+      { name: 'Tercera ola', share: 0.19, rhythm: EDGE },
+      { name: 'Remate', share: 0.2, rhythm: PEAK },
       { name: 'Descenso', share: 0.05, rhythm: COOL },
     ],
   },
@@ -67,24 +113,51 @@ export const sessions = {
     name: 'Aguante',
     phases: [
       { name: 'Calentamiento', share: 0.1, rhythm: WARM },
-      { name: 'Primera subida', share: 0.18, rhythm: presets.escalada },
-      { name: 'Primer respiro', share: 0.07, rhythm: WARM },
-      { name: 'Segunda subida', share: 0.18, rhythm: presets.extremo },
-      { name: 'Segundo respiro', share: 0.07, rhythm: WARM },
-      { name: 'Tercera subida', share: 0.2, rhythm: presets.relampago },
-      { name: 'Remate', share: 0.15, rhythm: presets.latido },
+      { name: 'Primera subida', share: 0.16, rhythm: STRONG },
+      { name: 'Primer respiro', share: 0.07, rhythm: REST },
+      { name: 'Segunda subida', share: 0.17, rhythm: EDGE },
+      { name: 'Segundo respiro', share: 0.07, rhythm: REST },
+      { name: 'Tercera subida', share: 0.18, rhythm: presets.martillo },
+      { name: 'Remate', share: 0.2, rhythm: PEAK },
       { name: 'Descenso', share: 0.05, rhythm: COOL },
     ],
   },
   intensa: {
     name: 'Intensa',
     phases: [
-      { name: 'Arranque', share: 0.1, rhythm: WARM },
-      { name: 'Extremo', share: 0.3, rhythm: presets.extremo },
-      { name: 'Más izquierda', share: 0.15, rhythm: presets.izquierdas },
-      { name: 'Más derecha', share: 0.15, rhythm: presets.derechas },
-      { name: 'Relámpago', share: 0.2, rhythm: presets.relampago },
-      { name: 'Descenso', share: 0.1, rhythm: COOL },
+      { name: 'Arranque', share: 0.06, rhythm: WARM },
+      { name: 'De golpe', share: 0.16, rhythm: EDGE },
+      { name: 'Extremo', share: 0.18, rhythm: presets.extremo },
+      { name: 'Martillo', share: 0.18, rhythm: presets.martillo },
+      { name: 'Relámpago', share: 0.14, rhythm: presets.relampago },
+      { name: 'Remate', share: 0.23, rhythm: PEAK },
+      { name: 'Descenso', share: 0.05, rhythm: COOL },
+    ],
+  },
+  limite: {
+    name: 'Al límite',
+    phases: [
+      { name: 'Calentamiento', share: 0.1, rhythm: WARM },
+      { name: 'Subida', share: 0.13, rhythm: STRONG },
+      { name: 'Primer borde', share: 0.12, rhythm: EDGE },
+      { name: 'Primer corte', share: 0.05, rhythm: REST },
+      { name: 'Segundo borde', share: 0.13, rhythm: EDGE },
+      { name: 'Segundo corte', share: 0.05, rhythm: REST },
+      { name: 'Tercer borde', share: 0.1, rhythm: PEAK },
+      { name: 'Último corte', share: 0.04, rhythm: REST },
+      { name: 'Remate', share: 0.24, rhythm: PEAK },
+      { name: 'Descenso', share: 0.04, rhythm: COOL },
+    ],
+  },
+  total: {
+    name: 'Succión total',
+    phases: [
+      { name: 'Calentamiento', share: 0.1, rhythm: 'pausa 6 v40 s1 c2 g0, 40x6 v50 s1 c1.4 g0, pausa 6 v60 s2 c1.4 g0' },
+      { name: 'Bombeo lento', share: 0.17, rhythm: '50x8 v80 s2 c0.9 g0, 60x8 v95 s3 c0.9 g0, der x 4 v100 s3 c0.7 g0, 60x8 v110 s3 c0.7 g0' },
+      { name: 'Bombeo rápido', share: 0.2, rhythm: '70x8 v130 s3 c0.5 g0, 80x8 v145 s3 c0.4 g0, der x 4 v150 s4 c0 g0, 90x8 v160 s3 c0.3 g0' },
+      { name: 'Sin soltar', share: 0.18, rhythm: '80x8 v170 s4 c0 g0, 90x8 v180 s5 c0 g0, der x 4 v180 s3 c0.25 g0, 100x8 v190 s6 c0 g0' },
+      { name: 'Remate', share: 0.3, rhythm: '110x20 v210 s3 c0.25 g0, 120x12 v220 s7 c0 g0, 130x20 v230 s3 c0.25 g0, 140x15 v240 s6 c0 g0' },
+      { name: 'Descenso', share: 0.05, rhythm: COOL },
     ],
   },
 };
@@ -94,10 +167,15 @@ export const DEFAULT_LIMITS = { speed: 140, vibration: 255, suction: 7 };
 
 // Mandos en directo sobre un paso: la intensidad (1 = como está escrito) escala giro y vibración,
 // la succión se puede fijar, y nada pasa de los topes. Con «boost» (A tope) todo va al tope, y las
-// pausas también giran; el sentido y los modos del aparato se quedan como estaban.
-export function shapeStep(step, { intensity = 1, suction = null, limits = DEFAULT_LIMITS, boost = false } = {}) {
+// pausas también giran; el sentido y los modos del aparato se quedan como estaban. «pulse» y «throb» son lo
+// tocado abajo para «Soltar» y «Golpes» (null = lo que diga el paso).
+export function shapeStep(step, { intensity = 1, suction = null, limits = DEFAULT_LIMITS, boost = false, pulse = null, throb = null } = {}) {
   const scale = (value, max) => Math.max(0, Math.min(max, Math.round(value * intensity)));
   const result = { ...step };
+  for (const [key, touched] of Object.entries({ pulse, throb })) {
+    if (touched !== null) result[key] = touched;
+    else if (boost && step[key] !== undefined) result[key] = 0; // a tope, sin soltar ni golpear
+  }
   if (boost) {
     if (step.kind === 'speed' || step.kind === 'pause') Object.assign(result, { kind: 'speed', value: limits.speed });
     return Object.assign(result, { vibration: limits.vibration, suction: limits.suction });
@@ -109,29 +187,26 @@ export function shapeStep(step, { intensity = 1, suction = null, limits = DEFAUL
   return result;
 }
 
-// Dibujo de un ritmo: en cada tramo, cuánto y cuán fuerte gira a cada lado (0 a 1).
-export function profile(steps, buckets) {
-  const bars = Array.from({ length: buckets }, () => ({ left: 0, right: 0 }));
+// Muestras de un ritmo a intervalos iguales, para dibujarlo: fuerza del giro, vibración y succión (0 a 1) y si gira
+// a la derecha. Un paso sin vibración o sin succión sigue con la anterior.
+export function samples(steps, count) {
   const total = steps.reduce((sum, step) => sum + step.seconds, 0);
-  if (!total) return bars;
-  const width = total / buckets;
-  let start = 0;
+  let index = -1;
+  let end = 0;
   let vibration = 100;
-  for (const step of steps) {
-    const end = start + step.seconds;
-    vibration = step.vibration ?? vibration;
-    if (step.kind !== 'pause') {
-      const turn = step.kind === 'speed' ? step.value / 140 : step.kind === 'right' ? 0.8 : 0.5;
-      const level = Math.min(1, (Math.min(1, turn) + Math.min(1, vibration / 180)) / 2);
-      const side = step.kind === 'right' ? 'right' : 'left';
-      for (let i = Math.floor(start / width); i < buckets && i * width < end; i += 1) {
-        const overlap = Math.min(end, (i + 1) * width) - Math.max(start, i * width);
-        if (overlap > 0) bars[i][side] = Math.min(1, bars[i][side] + level * overlap / width);
-      }
+  let suction = 0;
+  return Array.from({ length: count }, (_, i) => {
+    if (!total) return { turn: 0, right: false, vibration: 0, suction: 0 };
+    while (index < steps.length - 1 && end <= (i + 0.5) * total / count) {
+      const step = steps[index += 1];
+      end += step.seconds;
+      vibration = step.vibration ?? vibration;
+      suction = step.suction ?? suction;
     }
-    start = end;
-  }
-  return bars;
+    const { kind, value } = steps[index];
+    const turn = kind === 'speed' ? Math.min(1, value / 140) : kind === 'right' ? 0.8 : kind === 'mode' ? 0.5 : 0;
+    return { turn, right: kind === 'right', vibration: vibration / 255, suction: suction / 7 };
+  });
 }
 
 // El aparato para 0,3 s entre dos movimientos distintos (o entre dos modos), como hace «run».
@@ -204,8 +279,17 @@ const CHANGE_PERIODS = {
   muyrapidos: [1, 0.5],
 };
 
+// «Soltar» y «Golpes» a medida: los de los botones, fijos o cada vez más rápidos al subir el nivel.
+const BEATS = { botones: null, seguido: 0, lento: 900, rapido: 250 };
+const FASTER = [1400, 1000, 700, 500, 350, 250];
+function beatAt(choice, level) {
+  if (choice === 'acelera') return FASTER[Math.min(FASTER.length - 1, Math.floor(level * FASTER.length))];
+  if (!(choice in BEATS)) throw new Error(`No entiendo «${choice}».`);
+  return BEATS[choice];
+}
+
 export function customSession(options, random = Math.random) {
-  const { shape, minutes, changes = 'normales' } = options;
+  const { shape, minutes, changes = 'normales', pulse = 'botones', throb = 'botones' } = options;
   if (!(shape in shapes)) throw new Error(`No existe la forma ${shape}.`);
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 60) throw new Error('La sesión dura de 1 a 60 minutos.');
   if (!(changes in CHANGE_PERIODS)) throw new Error(`No entiendo los cambios de sentido «${changes}».`);
@@ -236,13 +320,17 @@ export function customSession(options, random = Math.random) {
     let kind = periods && right ? 'right' : 'speed';
     const value = Math.round(between(speed, level));
     if (speed[1] === 0 || (kind === 'speed' && value === 0)) kind = 'pause';
-    steps.push({
+    const step = {
       kind,
       value: kind === 'speed' ? value : 0,
       seconds,
       vibration: Math.round(between(vibration, level)),
       suction: Math.round(between(suction, level)),
-    });
+    };
+    const beats = { pulse: beatAt(pulse, level), throb: beatAt(throb, level) };
+    if (pulse === 'acelera' && step.suction > 3) beats.pulse = 0; // de 4 a 7 la succión ya lleva su propio ritmo
+    for (const key of ['pulse', 'throb']) if (beats[key] !== null) step[key] = beats[key];
+    steps.push(step);
     // Entre dos giros distintos el aparato hace una parada de 0,3 s.
     time += seconds + (previous && previous !== 'pause' && kind !== 'pause' && previous !== kind ? GAP : 0);
     previous = kind;
@@ -251,12 +339,12 @@ export function customSession(options, random = Math.random) {
   return { steps, phases: [{ name: shapes[shape], start: 0, end: time }], total: time };
 }
 
-const STEP = /^(?:(pausa)\s*|m\s*(\d+)\s*x\s*|(\d+)\s*x\s*|(izq(?:uierda)?)\s*x\s*|(der(?:echa)?)\s*x\s*)(\d+(?:\.\d+)?)(?:\s*v\s*(\d+))?(?:\s*s\s*(\d+))?$/i;
+const STEP = /^(?:(pausa)\s*|m\s*(\d+)\s*x\s*|(\d+)\s*x\s*|(izq(?:uierda)?)\s*x\s*|(der(?:echa)?)\s*x\s*)(\d+(?:\.\d+)?)(?:\s*v\s*(\d+))?(?:\s*s\s*(\d+))?(?:\s*c\s*(\d+(?:\.\d+)?))?(?:\s*g\s*(\d+(?:\.\d+)?))?$/i;
 
 function parseStep(part) {
   const match = STEP.exec(part);
   if (!match) return null;
-  const [, pause, mode, speed, left, right, time, vib, suc] = match;
+  const [, pause, mode, speed, left, right, time, vib, suc, release, hits] = match;
 
   const seconds = Number(time);
   if (seconds < 0.1 || seconds > 60) return null;
@@ -264,7 +352,15 @@ function parseStep(part) {
   const suction = suc === undefined ? null : Number(suc);
   if (vibration > 255 || suction > 7) return null;
 
-  const step = (kind, value) => ({ kind, value, seconds, vibration, suction });
+  // «Soltar» (c) y «golpes» (g): segundos de cada mitad, de 0.15 a 2; 0 es seguido. Solo están si se escriben.
+  const beats = {};
+  for (const [key, text] of [['pulse', release], ['throb', hits]]) {
+    if (text === undefined) continue;
+    beats[key] = Math.round(Number(text) * 1000);
+    if (beats[key] && (beats[key] < 150 || beats[key] > 2000)) return null;
+  }
+
+  const step = (kind, value) => ({ kind, value, seconds, vibration, suction, ...beats });
   if (pause) return step('pause', 0);
   if (left) return step('speed', LEFT_SPEED);
   if (right) return step('right', 0);
@@ -280,7 +376,7 @@ export function parseRhythm(text) {
   for (const part of text.split(/[,;]/).map(p => p.trim()).filter(Boolean)) {
     const step = parseStep(part);
     if (!step) {
-      return { error: `No entiendo el paso «${part}». Ejemplos: 100x3, izq x 3, der x 3, m4x3, pausa 1; se puede añadir v0–v255 y s0–s7 (decimales con punto).` };
+      return { error: `No entiendo el paso «${part}». Ejemplos: 100x3, izq x 3, der x 3, m4x3, pausa 1; se puede añadir, en este orden, v0–v255, s0–s7, c0.15–c2 (soltar) y g0.15–g2 (golpes); decimales con punto.` };
     }
     steps.push(step);
   }
@@ -297,7 +393,9 @@ export function formatRhythm(steps) {
   };
   return steps.map(step => motion[step.kind](step)
     + (step.vibration === null ? '' : ` v${step.vibration}`)
-    + (step.suction === null ? '' : ` s${step.suction}`)).join(', ');
+    + (step.suction === null ? '' : ` s${step.suction}`)
+    + (step.pulse === undefined ? '' : ` c${step.pulse / 1000}`)
+    + (step.throb === undefined ? '' : ` g${step.throb / 1000}`)).join(', ');
 }
 
 // Mis ritmos y favoritos. Se guardan en el iPhone como texto; lo que esté estropeado se descarta.
@@ -335,15 +433,24 @@ export const toggleFavorite = (library, id) => ({
   favorites: library.favorites.includes(id) ? library.favorites.filter(f => f !== id) : [...library.favorites, id],
 });
 
-// Ocho pasos al azar: velocidades de 40 a 140 y alguna pausa suelta.
+// Ocho pasos al azar, cada vez más fuertes, y un remate: velocidades de 40 a 140 y alguna pausa suelta.
 export function surprise(random = Math.random) {
   const below = n => Math.floor(random() * n);
   const parts = [];
   let previousWasPause = true; // así no empieza con pausa
   for (let i = 0; i < 8; i++) {
     previousWasPause = !previousWasPause && below(5) === 0;
-    parts.push(previousWasPause ? `pausa ${(3 + below(13)) / 10}` : `${(4 + below(11)) * 10}x${1 + below(5)}`);
+    if (previousWasPause) {
+      parts.push(`pausa ${(3 + below(13)) / 10} v60 s1 c0 g0`);
+      continue;
+    }
+    const suction = i < 3 ? 1 + below(3) : 3 + below(3);
+    const pulse = suction > 3 ? 0 : FASTER[Math.min(5, below(3) + Math.floor(i / 2))] / 1000;
+    const throb = below(2) ? 0 : FASTER[Math.min(5, 2 + below(2) + Math.floor(i / 3))] / 1000;
+    const turn = below(3) === 0 ? 'der x ' : `${Math.min(14, 4 + i + below(5)) * 10}x`;
+    parts.push(`${turn}${2 + below(4)} v${90 + i * 14 + below(3) * 10} s${suction} c${pulse} g${throb}`);
   }
+  parts.push(`140x${10 + below(6)} v${220 + below(3) * 10} ${below(2) ? 's3 c0.25' : `s${5 + below(3)} c0`} ${below(2) ? 'g0.25' : 'g0'}`);
   return parts.join(', ');
 }
 
@@ -662,6 +769,18 @@ export function createController(write) {
   const suck = beater(level => packets.suction(level));
   const buzz = beater(level => packets.speed(spin, level));
 
+  // Lo elegido con los botones; un paso que traiga su propio compás manda mientras dura el programa.
+  const own = { pulse: 0, throb: 0 };
+  // Cambia el compás sin enviar nada: arranca con la orden que venga detrás. Devuelve si ha cambiado.
+  function tempo(beat, ms) {
+    if (ms === beat.ms) return false;
+    beat.ms = ms;
+    beat.halt();
+    beat.on = true;
+    return true;
+  }
+  const ownTempo = () => { tempo(suck, own.pulse); tempo(buzz, own.throb); };
+
   // Todas las órdenes pasan por aquí, también las de parar: los latidos se cortan antes de enviarlas.
   function send(bytes) {
     const [, command, second, , value, vibration] = bytes;
@@ -702,6 +821,7 @@ export function createController(write) {
     generation += 1;
     current = null;
     manual = { wanted: null, sending: null, side: 'left', speed: 0, vibration: 0 };
+    ownTempo();
     wake();
   }
 
@@ -791,18 +911,13 @@ export function createController(write) {
     setSuction: level => send(packets.suction(level)),
     // Cambia la velocidad del «succiona y suelta» sobre la marcha; vale para todo lo que use succión.
     setPulse(ms) {
-      if (ms === suck.ms) return Promise.resolve();
-      suck.ms = ms;
-      suck.halt();
-      return suck.level ? send(packets.suction(suck.level)) : Promise.resolve();
+      own.pulse = ms;
+      return tempo(suck, ms) && suck.level ? send(packets.suction(suck.level)) : Promise.resolve();
     },
     // Lo mismo con la vibración.
     setThrob(ms) {
-      if (ms === buzz.ms) return Promise.resolve();
-      buzz.ms = ms;
-      buzz.halt();
-      buzz.on = true;
-      return buzz.level && !turning ? send(packets.speed(spin, buzz.level)) : Promise.resolve();
+      own.throb = ms;
+      return tempo(buzz, ms) && buzz.level && !turning ? send(packets.speed(spin, buzz.level)) : Promise.resolve();
     },
     setMode: mode => send(mode ? packets.mode(mode) : packets.modeStop()),
 
@@ -910,15 +1025,19 @@ export function createController(write) {
       const sent = { vibration, suction: 0 }; // lo que tiene puesto el aparato
       // Envía un paso. «all» repite todo, aunque el paso no lo nombre (tras pausa o al tocar un mando).
       const apply = async (step, all) => {
-        const wanted = shape({ ...step, vibration: step.vibration ?? base.vibration, suction: step.suction ?? base.suction });
+        const wanted = shape({ ...step, ...base });
+        const pulsed = tempo(suck, wanted.pulse ?? own.pulse);
+        const hit = tempo(buzz, wanted.throb ?? own.throb);
+        // Si ya está succionando y soltando a ese nivel, no se le rompe el compás.
+        const beating = suck.timer !== null && suck.level === wanted.suction;
         // Antes de la orden de giro: enviar la vibración después podría pararlo.
-        if (all || step.suction !== null || wanted.suction !== sent.suction) {
+        if (!beating && (all || pulsed || step.suction !== null || wanted.suction !== sent.suction)) {
           sent.suction = wanted.suction;
           await order(packets.suction(wanted.suction));
         }
         const changed = wanted.vibration !== sent.vibration;
         sent.vibration = wanted.vibration;
-        if (wanted.kind !== 'speed' && (all || step.vibration !== null || changed)) await order(packets.speed(0, sent.vibration));
+        if (wanted.kind !== 'speed' && (all || hit || step.vibration !== null || changed)) await order(packets.speed(0, sent.vibration));
         if (wanted.kind === 'speed') await order(packets.speed(wanted.value, sent.vibration));
         if (wanted.kind === 'mode') await order(packets.mode(wanted.value));
         if (wanted.kind === 'right') await order(packets.right());
@@ -947,6 +1066,7 @@ export function createController(write) {
               onStep(index + 1, steps.length, step);
               base.vibration = step.vibration ?? base.vibration;
               base.suction = step.suction ?? base.suction;
+              for (const key of ['pulse', 'throb']) if (step[key] !== undefined) base[key] = step[key];
               task.changed = false;
               active = await apply(step, resumed);
 
@@ -976,7 +1096,10 @@ export function createController(write) {
         }
       } finally {
         // Si se canceló, ya para quien canceló.
-        if (!cancelled()) await stopAll();
+        if (!cancelled()) {
+          await stopAll();
+          if (!cancelled()) ownTempo();
+        }
       }
     },
   };
